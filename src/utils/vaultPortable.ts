@@ -69,6 +69,8 @@ export function exportCandidateVaultToJson(
   return safeName;
 }
 
+import { drawStructuredPdfHeader } from "./pdfHeaderTemplate";
+
 export function exportCandidateVaultToPdf(
   profile: CandidateProfileEntity,
   answerVault: AnswerVaultEntity[],
@@ -77,21 +79,31 @@ export function exportCandidateVaultToPdf(
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 44;
-  let y = 52;
+  const margin = 40;
+  let pageNum = 1;
+  let y = drawStructuredPdfHeader({
+    doc,
+    darkTheme: false,
+    docTitle: profile.fullName || "Candidate Autofill Profile",
+    docCategory: "Resume & Autofill Vault",
+    subtitle: profile.headline || "Portable Candidate Dossier",
+    pageNumber: pageNum,
+  });
 
   const ensureSpace = (needed: number) => {
-    if (y + needed > pageHeight - 48) {
+    if (y + needed > pageHeight - 54) {
       doc.addPage();
-      y = 48;
+      pageNum += 1;
+      y = drawStructuredPdfHeader({
+        doc,
+        darkTheme: false,
+        docTitle: profile.fullName || "Candidate Autofill Profile",
+        docCategory: "Resume & Autofill Vault",
+        subtitle: profile.headline || "Portable Candidate Dossier",
+        pageNumber: pageNum,
+      });
     }
   };
-
-  // Header Accent Bar
-  doc.setFillColor(17, 19, 21);
-  doc.rect(0, 0, pageWidth, 12, "F");
-  doc.setFillColor(198, 244, 50);
-  doc.rect(0, 12, pageWidth, 4, "F");
 
   // Optional embedded profile photo or primary saved vault image
   const primaryPhotoUrl = profile.profilePhotoDataUrl || profile.savedImages?.[0]?.dataUrl;
@@ -99,7 +111,7 @@ export function exportCandidateVaultToPdf(
   if (primaryPhotoUrl) {
     try {
       const imgType = primaryPhotoUrl.includes("image/png") ? "PNG" : "JPEG";
-      doc.addImage(primaryPhotoUrl, imgType, pageWidth - margin - 64, 34, 64, 64);
+      doc.addImage(primaryPhotoUrl, imgType, pageWidth - margin - 64, y, 64, 64);
       headerTextWidth -= 78;
     } catch {
       // Skip unsupported image formats cleanly
@@ -107,10 +119,10 @@ export function exportCandidateVaultToPdf(
   }
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(20);
+  doc.setFontSize(17);
   doc.setTextColor(17, 19, 21);
-  doc.text(profile.fullName || "Candidate Autofill Profile", margin, y);
-  y += 20;
+  doc.text(profile.fullName || "Candidate Autofill Profile", margin, y + 16);
+  y += 32;
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(11);

@@ -2,20 +2,17 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  BookmarkCheck,
   BookOpen,
-  ExternalLink,
-  FileText,
-  Layers,
+  ChevronDown,
   Lock,
-  Minimize2,
   Monitor,
   MoreVertical,
+  Plus,
   RefreshCw,
   Shield,
   Smartphone,
   Star,
-  UserCheck,
-  Wand2,
   X,
 } from "lucide-react";
 import { useNexus } from "../../context/NexusContext";
@@ -27,6 +24,16 @@ import { BrowserActionsModal, BrowserLibraryModal } from "./BrowserLibraryModals
 import { RecentTabsSwitcher } from "./RecentTabsSwitcher";
 import { FullAutofillModal } from "../workspace/FullAutofillModal";
 
+function displayHostOrUrl(raw: string, focused: boolean): string {
+  if (focused) return raw;
+  if (raw.startsWith("/api/dev/preview/")) return "nexusdev.local/preview";
+  try {
+    return new URL(raw).hostname.replace(/^www\./, "");
+  } catch {
+    return raw;
+  }
+}
+
 export const InAppBrowserOverlay: React.FC = () => {
   const {
     browserTabs,
@@ -37,6 +44,7 @@ export const InAppBrowserOverlay: React.FC = () => {
     platforms,
     minimizeInAppBrowser,
     openRecentTabsSwitcher,
+    openInAppTab,
     navigateTabUrl,
     tabHistoryStep,
     toggleTabDesktopMode,
@@ -52,6 +60,8 @@ export const InAppBrowserOverlay: React.FC = () => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const [urlInput, setUrlInput] = useState(activeTab?.url ?? "");
+  const [urlFocused, setUrlFocused] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [readerOpen, setReaderOpen] = useState(false);
@@ -99,7 +109,7 @@ export const InAppBrowserOverlay: React.FC = () => {
         notifyStatus(
           data.filledCount
             ? `Autofilled ${data.filledCount} fields on this page`
-            : "No matching form inputs detected — open Full Autofill to copy columns"
+            : "No matching form inputs detected — open Signups & Full View to copy columns"
         );
       } else if (data?.type === "NEXUS_DETECTED_SIGNUP" && (data.email || data.handle)) {
         setDetectedSignup({ email: data.email, handle: data.handle, url: data.url });
@@ -122,7 +132,9 @@ export const InAppBrowserOverlay: React.FC = () => {
   const isBookmarked = browserBookmarks.some((b) => b.url === activeTab.url);
   const canBack = activeTab.historyIndex > 0;
   const canForward = activeTab.historyIndex < activeTab.historyStack.length - 1;
-  const proxyUrl = `/api/proxy?ctx=${encodeURIComponent(activeTab.cookieContextId)}&url=${encodeURIComponent(activeTab.url)}`;
+  const proxyUrl = activeTab.url.startsWith("/api/dev/preview/")
+    ? `${activeTab.url}?_r=${reloadNonce}`
+    : `/api/proxy?ctx=${encodeURIComponent(activeTab.cookieContextId)}&url=${encodeURIComponent(activeTab.url)}&_r=${reloadNonce}`;
 
   const triggerFill = (customEmail?: string, customHandle?: string) => {
     if (!iframeRef.current?.contentWindow) return;
@@ -139,8 +151,8 @@ URL: ${activeTab.url}
 
 Highlights captured for NexusDesk Reader Mode:
 • Isolated session identity protects multiple job/social accounts without cookie collisions.
-• Use "Autofill Form" to inject your selected column titles & Gmail ID directly into the form.
-• Use "Capture JD" to snapshot this listing into your offline Markdown + JSON archive.`;
+• Tap the Autofill wand in the address bar to inject your selected column titles & Gmail ID.
+• Tap the Bookmark-Check button in the bottom dock to capture this JD into your local archive.`;
 
   const matchCount =
     findQuery.trim().length > 0
@@ -149,89 +161,41 @@ Highlights captured for NexusDesk Reader Mode:
 
   return (
     <div className="fixed inset-0 z-40 bg-[#ECEEEF] dark:bg-[#0E1012] flex flex-col">
-      {/* Top Browser Chrome */}
-      <div className="bg-white dark:bg-[#16191D] border-b border-[#E0E3E6] dark:border-[#2B313A] px-3 py-2 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={minimizeInAppBrowser}
-          title="Minimize browser to workspace"
-          className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center cursor-pointer"
-        >
-          <Minimize2 className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          disabled={!canBack}
-          onClick={() => tabHistoryStep(activeTab.id, -1)}
-          title="Back"
-          className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center disabled:opacity-40 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          disabled={!canForward}
-          onClick={() => tabHistoryStep(activeTab.id, 1)}
-          title="Forward"
-          className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center disabled:opacity-40 cursor-pointer"
-        >
-          <ArrowRight className="w-4 h-4" />
-        </button>
-
+      {/* Sleek Minimal Top Address Bar matching screenshot */}
+      <div className="bg-[#0E1012] border-b border-[#1E2229] px-3 py-2 flex items-center gap-1.5 text-[#F3F5F7]">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             navigateTabUrl(activeTab.id, urlInput);
+            setUrlFocused(false);
           }}
-          className="flex-1 min-w-[180px] flex items-center gap-2 rounded-full bg-[#F6F7F7] dark:bg-[#1D2126] border border-[#E0E3E6] dark:border-[#2B313A] px-3 py-1.5"
+          className="flex-1 min-w-0 h-9 flex items-center gap-2 rounded-full bg-[#16191D] border border-[#2B313A] px-3.5"
         >
           {activeTab.isIncognito ? (
-            <Lock className="w-3.5 h-3.5 text-[#111315] dark:text-[#C6F432] shrink-0" />
+            <Lock className="w-3.5 h-3.5 text-[#C6F432] shrink-0" />
           ) : (
-            <Shield className="w-3.5 h-3.5 text-[#C6F432] shrink-0" />
+            <Shield className="w-3.5 h-3.5 text-[#98A0AA] shrink-0" />
           )}
           <input
             type="text"
-            value={urlInput}
+            value={urlFocused ? urlInput : displayHostOrUrl(urlInput, false)}
+            onFocus={() => setUrlFocused(true)}
+            onBlur={() => setUrlFocused(false)}
             onChange={(e) => setUrlInput(e.target.value)}
-            className="flex-1 bg-transparent text-[12px] font-mono focus:outline-none"
+            aria-label="Website address"
+            className="flex-1 min-w-0 bg-transparent text-[13px] text-[#F3F5F7] focus:outline-none truncate"
           />
-          <button
-            type="button"
-            onClick={() => navigateTabUrl(activeTab.id, urlInput)}
-            title="Reload / Navigate"
-            className="text-[#757B82] hover:text-[#111315] dark:hover:text-[#F3F5F7] cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
         </form>
-
-        <OrvionCapsuleButton
-          label="Autofill"
-          limeFill
-          leadingIcon={<Wand2 className="w-3.5 h-3.5" />}
-          onClick={() => triggerFill()}
-        />
-
-        <OrvionCapsuleButton
-          label="Signups & Full View"
-          leadingIcon={<UserCheck className="w-3.5 h-3.5" />}
-          onClick={() => setShowFullAutofill(true)}
-        />
-
-        <OrvionCapsuleButton
-          label="Capture JD"
-          filledDark
-          leadingIcon={<FileText className="w-3.5 h-3.5" />}
-          onClick={() => captureTabAsJob(activeTab)}
-        />
 
         <button
           type="button"
           onClick={() => toggleTabDesktopMode(activeTab.id)}
           title="Toggle Desktop / Mobile viewport"
-          className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center cursor-pointer"
+          className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 cursor-pointer ${
+            activeTab.isDesktopMode
+              ? "bg-white text-[#111315] border-transparent"
+              : "bg-[#16191D] border-[#2B313A] text-[#F3F5F7]"
+          }`}
         >
           {activeTab.isDesktopMode ? (
             <Monitor className="w-4 h-4" />
@@ -243,7 +207,8 @@ Highlights captured for NexusDesk Reader Mode:
         <button
           type="button"
           onClick={() => cycleTabZoom(activeTab.id)}
-          className="px-2.5 py-1 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] text-[11px] font-semibold tabular-nums cursor-pointer"
+          title="Cycle Page Zoom"
+          className="w-9 h-9 rounded-full bg-[#16191D] border border-[#2B313A] text-[10px] font-semibold tabular-nums shrink-0 cursor-pointer text-[#98A0AA] flex items-center justify-center"
         >
           {activeTab.textZoom}%
         </button>
@@ -251,11 +216,11 @@ Highlights captured for NexusDesk Reader Mode:
         <button
           type="button"
           onClick={() => toggleBookmarkForTab(activeTab)}
-          title="Toggle bookmark"
-          className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer ${
+          title="Toggle Bookmark"
+          className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 cursor-pointer ${
             isBookmarked
               ? "bg-[#C6F432] text-[#111315] border-transparent"
-              : "border-[#E0E3E6] dark:border-[#2B313A]"
+              : "bg-[#16191D] border-[#2B313A] text-[#F3F5F7]"
           }`}
         >
           <Star className="w-4 h-4" />
@@ -263,29 +228,9 @@ Highlights captured for NexusDesk Reader Mode:
 
         <button
           type="button"
-          onClick={openRecentTabsSwitcher}
-          title="Switch tabs"
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#C6F432] text-[#111315] text-[11px] font-bold cursor-pointer tabular-nums"
-        >
-          <Layers className="w-3.5 h-3.5" />
-          {browserTabs.length}
-        </button>
-
-        <a
-          href={activeTab.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open externally"
-          className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center"
-        >
-          <ExternalLink className="w-3.5 h-3.5" />
-        </a>
-
-        <button
-          type="button"
           onClick={() => setShowActionsModal(true)}
-          title="More browser controls"
-          className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center cursor-pointer"
+          title="Autofill, Signups & Browser Tools"
+          className="w-9 h-9 rounded-full bg-[#16191D] border border-[#2B313A] text-[#F3F5F7] flex items-center justify-center shrink-0 cursor-pointer"
         >
           <MoreVertical className="w-4 h-4" />
         </button>
@@ -322,21 +267,21 @@ Highlights captured for NexusDesk Reader Mode:
         </div>
       )}
 
-      {/* Full Live Proxied Website or Reader Viewport */}
-      <div className="flex-1 overflow-hidden p-2 sm:p-3 flex justify-center">
+      {/* Edge-to-Edge Live Proxied Website or Reader Viewport (Always Full Screen Width) */}
+      <div className="flex-1 min-h-0 overflow-hidden flex justify-center bg-[#0E1012]">
         <div
           className={`w-full h-full flex flex-col transition-all ${
-            activeTab.isDesktopMode ? "max-w-full" : "max-w-md"
-          } ${activeTab.forceDark ? "invert hue-rotate-180" : ""}`}
+            activeTab.forceDark ? "invert hue-rotate-180" : ""
+          }`}
         >
           {readerOpen ? (
             <div
-              className={`rounded-[24px] p-6 border space-y-4 overflow-y-auto h-full ${
+              className={`p-5 sm:p-6 space-y-4 overflow-y-auto h-full ${
                 readerTheme === "Paper"
-                  ? "bg-white text-[#111315] border-[#E0E3E6]"
+                  ? "bg-white text-[#111315]"
                   : readerTheme === "Sepia"
-                    ? "bg-[#FBF3E4] text-[#3B2F1E] border-[#E5D5BA]"
-                    : "bg-[#121417] text-[#E6E9EC] border-[#2B313A]"
+                    ? "bg-[#FBF3E4] text-[#3B2F1E]"
+                    : "bg-[#121417] text-[#E6E9EC]"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -387,17 +332,90 @@ Highlights captured for NexusDesk Reader Mode:
               </pre>
             </div>
           ) : (
-            <div className="w-full h-full rounded-[20px] overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-white shadow-lg">
-              <iframe
-                ref={iframeRef}
-                src={proxyUrl}
-                title={activeTab.title}
-                className="w-full h-full border-0 bg-white"
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-              />
-            </div>
+            <iframe
+              key={`${activeTab.id}-${reloadNonce}`}
+              ref={iframeRef}
+              src={proxyUrl}
+              title={activeTab.title}
+              className="w-full h-full border-0 bg-white"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            />
           )}
         </div>
+      </div>
+
+      {/* Bottom Browser Navigation Dock matching screenshot */}
+      <div className="bg-[#0E1012] border-t border-[#1E2229] px-3 py-2 flex items-center justify-around sm:justify-center sm:gap-4 text-[#F3F5F7]">
+        <button
+          type="button"
+          disabled={!canBack}
+          onClick={() => tabHistoryStep(activeTab.id, -1)}
+          title="Back"
+          className="w-10 h-10 rounded-full bg-[#16191D] border border-[#2B313A] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          disabled={!canForward}
+          onClick={() => tabHistoryStep(activeTab.id, 1)}
+          title="Forward"
+          className="w-10 h-10 rounded-full bg-[#16191D] border border-[#2B313A] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+        >
+          <ArrowRight className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setReloadNonce((n) => n + 1);
+            navigateTabUrl(activeTab.id, urlInput);
+          }}
+          title="Reload Page"
+          className="w-10 h-10 rounded-full bg-[#16191D] border border-[#2B313A] flex items-center justify-center cursor-pointer"
+        >
+          <RefreshCw className="w-4 h-4" />
+        </button>
+
+        {/* Center Lime Square Tab Counter Badge matching screenshot */}
+        <button
+          type="button"
+          onClick={openRecentTabsSwitcher}
+          title={`Recent Tabs (${browserTabs.length})`}
+          className="w-11 h-11 rounded-full bg-[#C6F432] text-[#111315] flex items-center justify-center cursor-pointer hover:bg-[#D7FA66] shadow-md"
+        >
+          <span className="w-5 h-5 rounded-[5px] border-[1.8px] border-[#111315] flex items-center justify-center text-[11px] font-bold tabular-nums leading-none">
+            {browserTabs.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openInAppTab("https://www.google.com", "Google", "New Tab")}
+          title="Open New Tab"
+          className="w-10 h-10 rounded-full bg-[#16191D] border border-[#2B313A] flex items-center justify-center cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => captureTabAsJob(activeTab)}
+          title="Capture JD / Save Page"
+          className="w-10 h-10 rounded-full bg-[#16191D] border border-[#2B313A] flex items-center justify-center cursor-pointer hover:border-[#C6F432]"
+        >
+          <BookmarkCheck className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={minimizeInAppBrowser}
+          title="Minimize Browser"
+          className="w-10 h-10 rounded-full bg-[#16191D] border border-[#2B313A] flex items-center justify-center cursor-pointer"
+        >
+          <ChevronDown className="w-4 h-4" />
+        </button>
       </div>
 
       {showActionsModal && (
@@ -406,6 +424,8 @@ Highlights captured for NexusDesk Reader Mode:
           onOpenFind={() => setFindOpen(true)}
           onToggleReader={() => setReaderOpen((v) => !v)}
           onOpenLibrary={(sub) => setLibraryTab(sub)}
+          onAutofill={() => triggerFill()}
+          onOpenSignups={() => setShowFullAutofill(true)}
           onClose={() => setShowActionsModal(false)}
         />
       )}

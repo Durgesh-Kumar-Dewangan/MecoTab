@@ -8,9 +8,12 @@ import {
   CandidateProfileEntity,
   CodingSubcategory,
   CredentialsAndSettingsState,
+  CustomBookTab,
+  DevFolderTab,
   EmailType,
   GmailThreadEntity,
   JobListingEntity,
+  LanguageBookEntry,
   LightingConfig,
   NotificationDeliveryMode,
   PaperStyle,
@@ -18,6 +21,7 @@ import {
   PdfFolderEntity,
   PlatformCategory,
   PlatformEntity,
+  ProgrammingLanguageEntry,
   ProofSnippetEntity,
   ReplySignal,
   ScratchpadPageEntity,
@@ -487,6 +491,58 @@ export function createSeedWorkspaceData() {
       secondaryMetricLabel: "Engagement",
       secondaryMetricValue: "5.4%",
       paneMode: "Split",
+    },
+    {
+      id: "plat_youtube",
+      name: "YouTube",
+      url: "https://www.youtube.com",
+      category: PlatformCategory.SOCIAL,
+      codingSubcategory: "",
+      adapterMode: AdapterMode.GENERIC_CAPTURE,
+      broadcastSearchEnabled: false,
+      isEnabled: true,
+      isPinned: false,
+      sortOverride: "Default",
+      filterOverride: "All",
+      cookieContextId: "ctx_youtube_isolated",
+      handle: "@alexbuilds",
+      profileUrl: "https://www.youtube.com/@alexbuilds",
+      lastSyncedAt: now - 4 * hour,
+      syncCooldownMinutes: 30,
+      visibilityStatus: VisibilityStatus.PUBLIC,
+      emailTraceRule: "youtube.com",
+      primaryMetricLabel: "Media Feed",
+      primaryMetricValue: "Tech & Talks",
+      secondaryMetricLabel: "Watchlist",
+      secondaryMetricValue: "28 videos",
+      paneMode: "Split",
+      livePreviewEnabled: true,
+    },
+    {
+      id: "plat_reddit",
+      name: "Reddit",
+      url: "https://www.reddit.com",
+      category: PlatformCategory.SOCIAL,
+      codingSubcategory: "",
+      adapterMode: AdapterMode.GENERIC_CAPTURE,
+      broadcastSearchEnabled: false,
+      isEnabled: true,
+      isPinned: false,
+      sortOverride: "Default",
+      filterOverride: "All",
+      cookieContextId: "ctx_reddit_isolated",
+      handle: "u/alex_mercer_dev",
+      profileUrl: "https://www.reddit.com/r/ExperiencedDevs/",
+      lastSyncedAt: now - 5 * hour,
+      syncCooldownMinutes: 30,
+      visibilityStatus: VisibilityStatus.PUBLIC,
+      emailTraceRule: "reddit.com",
+      primaryMetricLabel: "Communities",
+      primaryMetricValue: "r/ExperiencedDevs",
+      secondaryMetricLabel: "Karma",
+      secondaryMetricValue: "4.2k",
+      paneMode: "Split",
+      livePreviewEnabled: true,
     },
     {
       id: "plat_codolio",
@@ -1090,3 +1146,376 @@ export function createSeedPdfData() {
 
   return { folders, documents, scratchpads };
 }
+
+export function createSeedProgrammingKnowledge(): {
+  languages: ProgrammingLanguageEntry[];
+  books: LanguageBookEntry[];
+  customBookTabs: CustomBookTab[];
+  devFolders: DevFolderTab[];
+} {
+  const now = Date.now();
+  const languages: ProgrammingLanguageEntry[] = [
+    {
+      id: "lang_ts",
+      name: "TypeScript / JavaScript",
+      paradigm: "Multi-paradigm • Static Structural Types + Event Loop",
+      summary:
+        "Primary web & full-stack language pairing compile-time structural interfaces, generics, and async/await promises with React UI & Node/Express runtimes.",
+      frameworksAndLibs: ["React 19", "Express.js", "Vite", "Tailwind CSS", "Zod", "Node.js"],
+      items: [
+        {
+          id: "fn_ts_usememo",
+          name: "useMemo<T>",
+          kind: "Hook",
+          signature: "useMemo<T>(factory: () => T, deps: DependencyList): T",
+          frameworkOrLib: "React",
+          description: "Memoizes derived computations between renders until dependency values change.",
+          exampleCode: "const sorted = useMemo(() => [...items].sort((a, b) => b.score - a.score), [items]);",
+        },
+        {
+          id: "fn_ts_record",
+          name: "Record<K, V> & Partial<T>",
+          kind: "Type",
+          signature: "type ConfigMap = Partial<Record<PlatformCategory, string>>;",
+          frameworkOrLib: "TypeScript Core",
+          description: "Built-in utility types for dictionary maps and optional update payloads.",
+          exampleCode: "const patchUser = (id: string, patch: Partial<CandidateProfileEntity>) => ({ ...patch, id });",
+        },
+        {
+          id: "fn_ts_fetch",
+          name: "fetch + AbortController",
+          kind: "Function",
+          signature: "fetch(input: RequestInfo, init?: RequestInit): Promise<Response>",
+          frameworkOrLib: "Web / Node Standard",
+          description: "Cancelable async HTTP requests with typed JSON parsing.",
+          exampleCode: "const ctrl = new AbortController();\nconst res = await fetch('/api/health', { signal: ctrl.signal });",
+        },
+      ],
+    },
+    {
+      id: "lang_py",
+      name: "Python",
+      paradigm: "Dynamic • Object-Oriented & Functional Scripting",
+      summary:
+        "Rapid prototyping, data structures, AI pipelines, and concise algorithmic solutions backed by rich standard library collections.",
+      frameworksAndLibs: ["FastAPI", "PyTorch", "NumPy", "Pandas", "Pydantic", "AsyncIO"],
+      items: [
+        {
+          id: "fn_py_heapq",
+          name: "heapq.heappush / heappop",
+          kind: "Function",
+          signature: "heapq.heappush(heap: list[T], item: T) -> None",
+          frameworkOrLib: "Python Stdlib",
+          description: "Min-heap priority queue in O(log n) for Dijkstra, Top-K, and scheduling.",
+          exampleCode: "import heapq\npq = [(0, 'start')]\ndist, node = heapq.heappop(pq)",
+        },
+        {
+          id: "fn_py_dataclass",
+          name: "@dataclass(frozen=True)",
+          kind: "Class / Interface",
+          signature: "@dataclass(slots=True) class Node: val: int",
+          frameworkOrLib: "dataclasses",
+          description: "Generates __init__, __repr__, and __eq__ automatically with optional immutability.",
+          exampleCode: "from dataclasses import dataclass\n@dataclass\nclass Task:\n    title: str\n    priority: int = 1",
+        },
+        {
+          id: "fn_py_counter",
+          name: "collections.Counter & defaultdict",
+          kind: "Type",
+          signature: "Counter(iterable) -> dict[T, int]",
+          frameworkOrLib: "collections",
+          description: "Frequency counting and auto-initialized adjacency lists for graph traversal.",
+          exampleCode: "from collections import defaultdict\ngraph = defaultdict(list)\ngraph[u].append(v)",
+        },
+      ],
+    },
+    {
+      id: "lang_cpp",
+      name: "C++",
+      paradigm: "Compiled • Zero-Cost Abstractions & Competitive Programming",
+      summary:
+        "High-performance systems and Codeforces/ICPC standard with STL containers, iterators, bitmasks, and deterministic memory control.",
+      frameworksAndLibs: ["C++20 STL", "Boost", "Eigen", "CMake"],
+      items: [
+        {
+          id: "fn_cpp_lower_bound",
+          name: "std::lower_bound",
+          kind: "Function",
+          signature: "auto it = std::lower_bound(v.begin(), v.end(), target);",
+          frameworkOrLib: "<algorithm>",
+          description: "Binary search returning the first iterator >= target in O(log n).",
+          exampleCode: "int idx = lower_bound(a.begin(), a.end(), x) - a.begin();",
+        },
+        {
+          id: "fn_cpp_pq",
+          name: "std::priority_queue",
+          kind: "Type",
+          signature: "priority_queue<pair<long long, int>, vector<...>, greater<>> pq;",
+          frameworkOrLib: "<queue>",
+          description: "Min-heap declaration pattern for weighted shortest paths.",
+          exampleCode: "priority_queue<pair<long long,int>, vector<pair<long long,int>>, greater<>> pq;\npq.emplace(0, src);",
+        },
+      ],
+    },
+    {
+      id: "lang_kt",
+      name: "Kotlin",
+      paradigm: "Statically Typed JVM / Multiplatform • Null-Safe & Coroutines",
+      summary:
+        "Modern Android and backend language featuring structured concurrency, Flow streams, sealed hierarchies, and declarative Jetpack Compose UI.",
+      frameworksAndLibs: ["Jetpack Compose", "Kotlin Coroutines", "Room", "Ktor", "OkHttp"],
+      items: [
+        {
+          id: "fn_kt_stateflow",
+          name: "StateFlow & MutableStateFlow",
+          kind: "Class / Interface",
+          signature: "val uiState: StateFlow<UiState> = _uiState.asStateFlow()",
+          frameworkOrLib: "kotlinx.coroutines.flow",
+          description: "Hot observable state holder emitting latest value safely across lifecycle scopes.",
+          exampleCode: "_uiState.update { it.copy(isLoading = false) }",
+        },
+        {
+          id: "fn_kt_remember",
+          name: "remember & LaunchedEffect",
+          kind: "Hook",
+          signature: "@Composable fun Screen() { LaunchedEffect(key1) { ... } }",
+          frameworkOrLib: "Jetpack Compose",
+          description: "Preserves state across recompositions and binds suspend effects to composition.",
+          exampleCode: "var query by remember { mutableStateOf(\"\") }",
+        },
+      ],
+    },
+    {
+      id: "lang_sql",
+      name: "SQL",
+      paradigm: "Declarative Relational Query Language",
+      summary:
+        "Schema modeling, transactional joins, CTEs, and window analytics for PostgreSQL, SQLite, and Cloud databases.",
+      frameworksAndLibs: ["PostgreSQL", "SQLite", "Drizzle ORM", "Prisma"],
+      items: [
+        {
+          id: "fn_sql_window",
+          name: "ROW_NUMBER() / RANK() OVER (...)",
+          kind: "Pattern",
+          signature: "ROW_NUMBER() OVER (PARTITION BY group_col ORDER BY score DESC)",
+          frameworkOrLib: "ANSI SQL",
+          description: "Computes per-group rankings and top-N queries without collapsing rows.",
+          exampleCode: "SELECT *, RANK() OVER (PARTITION BY platform ORDER BY score DESC) AS rnk FROM submissions;",
+        },
+      ],
+    },
+  ];
+
+  const customBookTabs: CustomBookTab[] = [
+    {
+      id: "btab_core",
+      name: "Core Languages",
+      languageName: "TypeScript / JavaScript",
+      accentHex: "#C6F432",
+      createdAt: now - 3600_000 * 5,
+    },
+    {
+      id: "btab_dsa",
+      name: "DSA & CP Vault",
+      languageName: "C++",
+      accentHex: "#38BDF8",
+      createdAt: now - 3600_000 * 4,
+    },
+    {
+      id: "btab_sys",
+      name: "Systems & Mobile",
+      languageName: "Kotlin",
+      accentHex: "#A78BFA",
+      createdAt: now - 3600_000 * 3,
+    },
+  ];
+
+  const books: LanguageBookEntry[] = [
+    {
+      id: "book_sys_design",
+      languageName: "TypeScript / JavaScript",
+      customTabId: "btab_core",
+      title: "Designing Distributed Systems & API Gateways",
+      author: "NexusDesk Study Guide",
+      category: "Book",
+      notes: "Back-of-the-envelope scaling, quorum reads, and rate limiting. Opens directly in Study PDF.",
+      linkedPdfId: "pdf_sample_0",
+      referenceUrl: "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+      isPinned: true,
+      addedAt: now - 3600_000 * 6,
+    },
+    {
+      id: "book_ts_handbook",
+      languageName: "TypeScript / JavaScript",
+      customTabId: "btab_core",
+      title: "TypeScript 5 Handbook & React 19 Reference",
+      author: "Microsoft / React Team",
+      category: "Official Docs",
+      notes: "Generics, conditional types, hooks lifecycle, and server-proxy patterns.",
+      referenceUrl: "https://www.typescriptlang.org/docs/handbook/intro.html",
+      isPinned: true,
+      addedAt: now - 3600_000 * 5,
+    },
+    {
+      id: "book_cp_dp",
+      languageName: "C++",
+      customTabId: "btab_dsa",
+      title: "Dynamic Programming & Graph Algorithms Playbook",
+      author: "NexusDesk Study Guide",
+      category: "Book",
+      notes: "Bitmask DP, Dijkstra, Tarjan bridges, and greedy invariants. Linked to Study PDF.",
+      linkedPdfId: "pdf_sample_1",
+      referenceUrl: "https://cp-algorithms.com/",
+      isPinned: true,
+      addedAt: now - 3600_000 * 4,
+    },
+    {
+      id: "book_py_docs",
+      languageName: "Python",
+      customTabId: "btab_core",
+      title: "Python 3 Standard Library & AsyncIO Guide",
+      author: "Python Software Foundation",
+      category: "Official Docs",
+      notes: "Collections, heapq, itertools, asyncio tasks, and typing annotations.",
+      referenceUrl: "https://docs.python.org/3/library/index.html",
+      isPinned: false,
+      addedAt: now - 3600_000 * 3,
+    },
+    {
+      id: "book_kt_compose",
+      languageName: "Kotlin",
+      customTabId: "btab_sys",
+      title: "Jetpack Compose Internals & High-DPI Canvas",
+      author: "NexusDesk Study Guide",
+      category: "Book",
+      notes: "Compose snapshot state, Canvas tiling, and stylus ink smoothing. Opens in Study PDF.",
+      linkedPdfId: "pdf_sample_2",
+      referenceUrl: "https://kotlinlang.org/docs/home.html",
+      isPinned: true,
+      addedAt: now - 3600_000 * 2,
+    },
+    {
+      id: "book_sql_postgres",
+      languageName: "SQL",
+      customTabId: "btab_sys",
+      title: "PostgreSQL Indexing, EXPLAIN & Window Functions",
+      author: "PostgreSQL Global Dev Group",
+      category: "Cheatsheet",
+      notes: "B-Tree vs GIN indexes, CTE optimization, and lock diagnostics.",
+      referenceUrl: "https://www.postgresql.org/docs/current/tutorial-window.html",
+      isPinned: false,
+      addedAt: now - 3600_000,
+    },
+  ];
+
+  const devFolders: DevFolderTab[] = [
+    {
+      id: "dfold_web_demo",
+      name: "Interactive Web Demo",
+      languageName: "TypeScript / JavaScript",
+      description: "Live HTML + CSS + JS starter folder. Open 3-dot menu -> Run Folder to view in browser.",
+      entryFileName: "index.html",
+      createdAt: now - 3600_000 * 2,
+      files: [
+        {
+          id: "dfile_html_1",
+          name: "index.html",
+          language: "HTML",
+          mimeType: "text/html",
+          sizeBytes: 512,
+          updatedAt: now,
+          content: `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>NexusDev Live Counter</title>
+</head>
+<body>
+  <main class="panel">
+    <span class="pill">Live Folder Runner</span>
+    <h1>Algorithm Complexity Timer</h1>
+    <p id="status">Ready to benchmark in browser.</p>
+    <button id="runBtn">Run Benchmark</button>
+    <pre id="log"></pre>
+  </main>
+</body>
+</html>`,
+        },
+        {
+          id: "dfile_css_1",
+          name: "styles.css",
+          language: "CSS",
+          mimeType: "text/css",
+          sizeBytes: 420,
+          updatedAt: now,
+          content: `body { margin:0; font-family: system-ui, sans-serif; background:#0e1012; color:#f3f5f7; display:grid; place-items:center; min-height:100vh; }
+.panel { width:min(520px, 90vw); background:#16191d; border:1px solid #2b313a; border-radius:20px; padding:24px; }
+.pill { display:inline-block; background:#c6f432; color:#111315; font-weight:700; font-size:11px; padding:4px 10px; border-radius:999px; }
+button { background:#c6f432; color:#111315; border:0; border-radius:999px; padding:10px 18px; font-weight:700; cursor:pointer; }
+pre { background:#0e1012; border:1px solid #2b313a; border-radius:12px; padding:12px; margin-top:14px; font-size:12px; }`,
+        },
+        {
+          id: "dfile_js_1",
+          name: "app.js",
+          language: "JavaScript",
+          mimeType: "text/javascript",
+          sizeBytes: 360,
+          updatedAt: now,
+          content: `document.getElementById("runBtn")?.addEventListener("click", () => {
+  const t0 = performance.now();
+  let sum = 0;
+  for (let i = 0; i < 1_000_000; i++) sum += i % 97;
+  const ms = (performance.now() - t0).toFixed(2);
+  document.getElementById("status").textContent = "Completed 1M ops in " + ms + " ms";
+  document.getElementById("log").textContent = "Checksum = " + sum + "\\nRuntime = Browser V8";
+});`,
+        },
+      ],
+    },
+    {
+      id: "dfold_py_algo",
+      name: "Python DSA Sandbox",
+      languageName: "Python",
+      description: "Python graph BFS/Dijkstra script runnable via hidden command + Gemini AI browser UI.",
+      entryFileName: "main.py",
+      createdAt: now - 3600_000,
+      files: [
+        {
+          id: "dfile_py_1",
+          name: "main.py",
+          language: "Python",
+          mimeType: "text/x-python",
+          sizeBytes: 430,
+          updatedAt: now,
+          content: `import heapq
+
+def dijkstra(graph, start):
+    dist = {node: float('inf') for node in graph}
+    dist[start] = 0
+    pq = [(0, start)]
+    while pq:
+        d, u = heapq.heappop(pq)
+        if d > dist[u]:
+            continue
+        for v, w in graph[u]:
+            if d + w < dist[v]:
+                dist[v] = d + w
+                heapq.heappush(pq, (dist[v], v))
+    return dist
+
+sample_graph = {
+    'A': [('B', 4), ('C', 2)],
+    'B': [('D', 5), ('C', 1)],
+    'C': [('B', 1), ('D', 8), ('E', 10)],
+    'D': [('E', 2)],
+    'E': []
+}
+print("Shortest paths from A:", dijkstra(sample_graph, 'A'))`,
+        },
+      ],
+    },
+  ];
+
+  return { languages, books, customBookTabs, devFolders };
+}
+

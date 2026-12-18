@@ -7,9 +7,12 @@ import {
   FileDown,
   FileUp,
   KeyRound,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Sun,
+  Trash2,
+  UploadCloud,
   X,
 } from "lucide-react";
 import { AiBillingTier, AiSynthesisEngine, AppThemeMode } from "../../types/nexus";
@@ -63,7 +66,14 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
     exportVaultAsPdf,
     exportVaultAsJson,
     importVaultFile,
+    exportCompletePlatformSnapshot,
+    restoreCompletePlatformFromFile,
+    resetPlatformLocalData,
+    lastAutoSavedAt,
   } = useNexus();
+
+  const [confirmReset, setConfirmReset] = useState(false);
+  const fullRestoreRef = useRef<HTMLInputElement>(null);
 
   const [gmailClientId, setGmailClientId] = useState(settings.gmailClientId);
   const [gmailRedirectUri, setGmailRedirectUri] = useState(
@@ -389,21 +399,62 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
           </div>
         </GeminiCard>
 
-        {/* Zero-Database Local Portability */}
+        {/* Zero-Database Auto-Save, Full Platform Snapshot & One-Area Restore */}
         <GeminiCard subtle className="space-y-3 !p-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck className="w-4 h-4 text-[#C6F432]" />
               <h3 className="text-[14px] font-semibold">
-                Zero-Database Local Backup & PDF Portability
+                Local Auto-Save, Full Platform Backup & One-Area Restore
               </h3>
             </div>
-            <GeminiPill text="Saved On Your System" tone="lime" />
+            <GeminiPill
+              text={`Auto-saved ${new Date(lastAutoSavedAt || Date.now()).toLocaleTimeString()}`}
+              tone="lime"
+            />
           </div>
           <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-            All Candidate Profile info, Photo, Important Documents, Gmail IDs, custom column-titled fields, Answer Vaults, and Study PDFs live strictly on your own device. Export to PDF or JSON anytime, and re-import to autofill instantly.
+            Every update autosaves automatically on your own device (zero external DB). Save one complete snapshot file before clearing/deleting or switching browsers, then upload that single file here anytime to bring back 100% of your jobs, applied history, developer folders, books, profile, and settings as normal.
           </p>
+
+          {/* Single Drag/Click One-Area Restore Upload Box */}
+          <div
+            onClick={() => fullRestoreRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = e.dataTransfer.files?.[0];
+              if (f) void restoreCompletePlatformFromFile(f);
+            }}
+            className="rounded-2xl border-2 border-dashed border-[#C6F432]/70 bg-white/70 dark:bg-[#111315]/70 px-4 py-4 text-center cursor-pointer hover:border-[#C6F432] transition-colors"
+          >
+            <input
+              ref={fullRestoreRef}
+              type="file"
+              accept=".json,.pdf,application/json,application/pdf"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void restoreCompletePlatformFromFile(file);
+                e.currentTarget.value = "";
+              }}
+            />
+            <UploadCloud className="w-5 h-5 mx-auto mb-1 text-[#111315] dark:text-[#C6F432]" />
+            <p className="text-[12px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
+              One-Area Restore Upload (Full Platform Snapshot `.json` or Vault `.pdf`)
+            </p>
+            <p className="text-[11px] text-[#757B82] dark:text-[#98A0AA]">
+              Click or drag your saved backup file here — updates and restores all info immediately
+            </p>
+          </div>
+
           <div className="flex flex-wrap gap-2">
+            <OrvionCapsuleButton
+              label="Download Full Platform Snapshot (.json)"
+              limeFill
+              leadingIcon={<Download className="w-3.5 h-3.5" />}
+              onClick={exportCompletePlatformSnapshot}
+            />
             <input
               ref={importRef}
               type="file"
@@ -416,21 +467,47 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
               }}
             />
             <OrvionCapsuleButton
-              label="Import PDF / JSON"
+              label="Import Profile Vault (PDF/JSON)"
               leadingIcon={<FileUp className="w-3.5 h-3.5" />}
               onClick={() => importRef.current?.click()}
             />
             <OrvionCapsuleButton
-              label="Export JSON Backup"
+              label="Export Profile JSON"
               leadingIcon={<Download className="w-3.5 h-3.5" />}
               onClick={exportVaultAsJson}
             />
             <OrvionCapsuleButton
               label="Export Profile & Vault PDF"
-              limeFill
               leadingIcon={<FileDown className="w-3.5 h-3.5" />}
               onClick={exportVaultAsPdf}
             />
+          </div>
+
+          {/* Delete / Reset local platform data (for clean fresh start or testing restore) */}
+          <div className="pt-2 border-t border-[#E0E3E6] dark:border-[#2B313A] flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-[#757B82] dark:text-[#98A0AA]">
+              Need to wipe local data? Download a Full Snapshot first so you can restore anytime.
+            </span>
+            {!confirmReset ? (
+              <OrvionCapsuleButton
+                label="Delete / Reset Local Platform"
+                leadingIcon={<Trash2 className="w-3.5 h-3.5" />}
+                onClick={() => setConfirmReset(true)}
+              />
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <OrvionCapsuleButton
+                  label="Confirm Delete Data"
+                  filledDark
+                  leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    resetPlatformLocalData();
+                    setConfirmReset(false);
+                  }}
+                />
+                <OrvionCapsuleButton label="Cancel" onClick={() => setConfirmReset(false)} />
+              </div>
+            )}
           </div>
         </GeminiCard>
 

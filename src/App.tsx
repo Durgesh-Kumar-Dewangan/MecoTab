@@ -1,13 +1,16 @@
 import React from "react";
 import {
+  Activity,
   Bell,
   BookOpen,
   Briefcase,
   Code2,
+  Compass,
   Folder,
   KeyRound,
   Layers,
   Mail,
+  Share2,
   SlidersHorizontal,
   Sparkles,
   User,
@@ -20,13 +23,16 @@ import {
   OrvionBrandMark,
 } from "./components/BrandAndPrimitives";
 import { MultiPaneHub } from "./components/workspace/MultiPaneHub";
+import { JobScoutHub } from "./components/jobs/JobScoutHub";
 import { CodolioHub } from "./components/codolio/CodolioHub";
+import { SocialHub } from "./components/social/SocialHub";
 import { GmailAlertsHub } from "./components/gmail/GmailAlertsHub";
 import { PdfLibraryView } from "./components/pdf/PdfLibraryView";
 import { PdfReaderScreen } from "./components/pdf/PdfReaderScreen";
 import { ProfileHub } from "./components/profile/ProfileHub";
 import { InAppBrowserOverlay } from "./components/browser/InAppBrowserOverlay";
 import { SetupVaultModal } from "./components/setup/SetupVaultModal";
+import { AnalysisModal } from "./components/analysis/AnalysisModal";
 
 const HUB_ITEMS: Array<{
   hub: PrimaryHub;
@@ -34,7 +40,9 @@ const HUB_ITEMS: Array<{
   icon: React.ReactNode;
 }> = [
   { hub: PrimaryHub.WORKSPACE, label: "Workspace", icon: <Briefcase className="w-4 h-4" /> },
-  { hub: PrimaryHub.CODOLIO, label: "Codolio", icon: <Code2 className="w-4 h-4" /> },
+  { hub: PrimaryHub.JOB_SCOUT, label: "Jobs", icon: <Compass className="w-4 h-4" /> },
+  { hub: PrimaryHub.CODOLIO, label: "Developer", icon: <Code2 className="w-4 h-4" /> },
+  { hub: PrimaryHub.SOCIAL, label: "Social", icon: <Share2 className="w-4 h-4" /> },
   { hub: PrimaryHub.GMAIL, label: "Gmail", icon: <Mail className="w-4 h-4" /> },
   { hub: PrimaryHub.STUDY_PDF, label: "Study PDF", icon: <BookOpen className="w-4 h-4" /> },
   { hub: PrimaryHub.PROFILE, label: "Profile", icon: <User className="w-4 h-4" /> },
@@ -46,6 +54,8 @@ const NexusShellContent: React.FC = () => {
     setCurrentHub,
     showSetupScreen,
     setShowSetupScreen,
+    showAnalysisModal,
+    setShowAnalysisModal,
     gmailThreads,
     browserTabs,
     pdfDocuments,
@@ -157,6 +167,20 @@ const NexusShellContent: React.FC = () => {
               )}
             </button>
 
+            {/* Subtle Hidden Analytics Tab Trigger */}
+            <button
+              type="button"
+              onClick={() => setShowAnalysisModal(true)}
+              title="Hidden Productivity & Usage Analysis"
+              className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-opacity opacity-70 hover:opacity-100 ${
+                showAnalysisModal
+                  ? "bg-[#C6F432] text-[#111315] border-transparent opacity-100"
+                  : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A]"
+              }`}
+            >
+              <Activity className="w-4 h-4" />
+            </button>
+
             {/* AI Engine Quick Setup */}
             <button
               type="button"
@@ -182,7 +206,9 @@ const NexusShellContent: React.FC = () => {
         {/* Active Screen */}
         <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pb-24 md:pb-8">
           {currentHub === PrimaryHub.WORKSPACE && <MultiPaneHub />}
+          {currentHub === PrimaryHub.JOB_SCOUT && <JobScoutHub />}
           {currentHub === PrimaryHub.CODOLIO && <CodolioHub />}
+          {currentHub === PrimaryHub.SOCIAL && <SocialHub />}
           {currentHub === PrimaryHub.GMAIL && <GmailAlertsHub />}
           {currentHub === PrimaryHub.STUDY_PDF &&
             (activePdfDoc ? <PdfReaderScreen doc={activePdfDoc} /> : <PdfLibraryView />)}
@@ -191,7 +217,7 @@ const NexusShellContent: React.FC = () => {
       </div>
 
       {/* Floating Bottom Pill Dock matching attached screenshots */}
-      <nav className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-30 rounded-full bg-white/95 dark:bg-[#16191D]/95 backdrop-blur-md border border-[#E0E3E6] dark:border-[#2B313A] px-2.5 py-2 flex items-center gap-2 shadow-2xl no-print">
+      <nav className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[96vw] overflow-x-auto rounded-full bg-white/95 dark:bg-[#16191D]/95 backdrop-blur-md border border-[#E0E3E6] dark:border-[#2B313A] px-1.5 py-1.5 flex items-center gap-1 shadow-2xl no-print">
         {HUB_ITEMS.map((item) => {
           const selected = currentHub === item.hub;
           const isGmail = item.hub === PrimaryHub.GMAIL && unreadAlerts > 0;
@@ -201,7 +227,7 @@ const NexusShellContent: React.FC = () => {
               type="button"
               title={item.label}
               onClick={() => setCurrentHub(item.hub)}
-              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              className={`relative shrink-0 w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 selected
                   ? "bg-[#111315] text-white dark:bg-white dark:text-[#111315]"
                   : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA]"
@@ -209,27 +235,32 @@ const NexusShellContent: React.FC = () => {
             >
               {item.icon}
               {isGmail && (
-                <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-[#C6F432] border border-[#16191D]" />
+                <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#C6F432] border border-[#16191D]" />
               )}
             </button>
           );
         })}
 
-        <div className="h-6 w-px bg-[#E0E3E6] dark:bg-[#2B313A] mx-0.5" />
+        <div className="h-5 w-px bg-[#E0E3E6] dark:bg-[#2B313A] mx-0.5 shrink-0" />
 
         <button
           type="button"
-          title="Recent Tabs & Vault"
+          title={`In-App Browser / Recent Tabs (${browserTabs.length})`}
+          aria-label="Open Recent Browser Tabs"
           onClick={openRecentTabsSwitcher}
-          className="w-10 h-10 rounded-full bg-[#C6F432] text-[#111315] flex items-center justify-center cursor-pointer"
+          className="relative shrink-0 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[#C6F432] text-[#111315] flex items-center justify-center cursor-pointer hover:bg-[#D7FA66]"
         >
           <Folder className="w-4 h-4" />
+          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#111315] text-[#C6F432] text-[9px] font-bold flex items-center justify-center">
+            {browserTabs.length}
+          </span>
         </button>
       </nav>
 
       {/* Overlays & Modals */}
       <InAppBrowserOverlay />
       {showSetupScreen && <SetupVaultModal onClose={() => setShowSetupScreen(false)} />}
+      <AnalysisModal />
 
       {/* Floating Toasts */}
       {toasts.length > 0 && (

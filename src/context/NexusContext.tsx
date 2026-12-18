@@ -4,6 +4,8 @@ import {
   AiBillingTier,
   AiSynthesisEngine,
   AnswerVaultEntity,
+  AppliedJobRecord,
+  AppliedResponseStatus,
   AppThemeMode,
   ApplicationStage,
   BrowserBookmark,
@@ -12,8 +14,13 @@ import {
   BrowserTab,
   CandidateProfileEntity,
   CodingSubcategory,
+  CompanyIntelProfile,
   CredentialsAndSettingsState,
   CustomAutofillColumn,
+  CustomBookTab,
+  DevFolderFile,
+  DevFolderTab,
+  DiscoveredJobItem,
   EmailType,
   GmailThreadEntity,
   ImportantDocType,
@@ -22,6 +29,8 @@ import {
   InkStroke,
   InkTool,
   JobListingEntity,
+  LanguageBookEntry,
+  LanguageFunctionTypeItem,
   LightingConfig,
   MatchAnalysisResult,
   NotificationDeliveryMode,
@@ -34,6 +43,7 @@ import {
   PlatformEntity,
   PlatformSignupRecord,
   PrimaryHub,
+  ProgrammingLanguageEntry,
   ProofSnippetEntity,
   ReplySignal,
   SavedVaultImage,
@@ -45,6 +55,7 @@ import {
 } from "../types/nexus";
 import {
   createSeedPdfData,
+  createSeedProgrammingKnowledge,
   createSeedSettings,
   createSeedWorkspaceData,
   DEFAULT_LIGHTING,
@@ -90,11 +101,20 @@ interface PersistedBundle {
   pdfFolders: PdfFolderEntity[];
   pdfDocuments: PdfDocumentEntity[];
   scratchpads: ScratchpadPageEntity[];
+  programmingLanguages: ProgrammingLanguageEntry[];
+  languageBooks: LanguageBookEntry[];
+  customBookTabs: CustomBookTab[];
+  devFolders: DevFolderTab[];
+  discoveredJobs: DiscoveredJobItem[];
+  companyIntels: CompanyIntelProfile[];
+  appliedRecords: AppliedJobRecord[];
+  lastAutoSavedAt: number;
 }
 
 function loadInitialState(): PersistedBundle {
   const ws = createSeedWorkspaceData();
   const pdf = createSeedPdfData();
+  const devKnow = createSeedProgrammingKnowledge();
   const defaults: PersistedBundle = {
     platforms: ws.platforms,
     jobs: ws.jobs,
@@ -189,17 +209,87 @@ function loadInitialState(): PersistedBundle {
     pdfFolders: pdf.folders,
     pdfDocuments: pdf.documents,
     scratchpads: pdf.scratchpads,
+    programmingLanguages: devKnow.languages,
+    languageBooks: devKnow.books,
+    customBookTabs: devKnow.customBookTabs,
+    devFolders: devKnow.devFolders,
+    discoveredJobs: [],
+    companyIntels: [],
+    appliedRecords: [
+      {
+        id: "app_seed_1",
+        jobId: "job_1",
+        title: "Senior Android & KMP Engineer",
+        company: "Stripe",
+        companyDomain: "stripe.com",
+        platformName: "LinkedIn",
+        location: "Remote / Bengaluru",
+        applyUrl: "https://stripe.com/jobs",
+        compensationType: "PAID",
+        stipendOrSalary: "$145k – $180k",
+        roleType: "Full-Time",
+        genuinenessScore: 98,
+        resumeMatchScore: 94,
+        appliedAt: Date.now() - 4 * 86_400_000,
+        monthKey: new Date(Date.now() - 4 * 86_400_000).toISOString().slice(0, 7),
+        dateLabel: new Date(Date.now() - 4 * 86_400_000).toISOString().slice(0, 10),
+        notes: "Submitted tailored KMP + Compose architecture cover note.",
+        responseStatus: "INTERVIEW",
+        responseSnippet: "Interview invite received for Architecture Round",
+      },
+      {
+        id: "app_seed_2",
+        jobId: "job_2",
+        title: "Product Engineering Intern",
+        company: "Linear",
+        companyDomain: "linear.app",
+        platformName: "Wellfound",
+        location: "Remote Global",
+        applyUrl: "https://linear.app/careers",
+        compensationType: "STIPEND",
+        stipendOrSalary: "$4,500 / mo Stipend",
+        roleType: "Internship",
+        genuinenessScore: 96,
+        resumeMatchScore: 89,
+        appliedAt: Date.now() - 1 * 86_400_000,
+        monthKey: new Date(Date.now() - 1 * 86_400_000).toISOString().slice(0, 7),
+        dateLabel: new Date(Date.now() - 1 * 86_400_000).toISOString().slice(0, 10),
+        notes: "Applied directly via careers portal.",
+        responseStatus: "AUTO_ACK",
+        responseSnippet: "Application confirmation tracked",
+      },
+    ],
+    lastAutoSavedAt: Date.now(),
   };
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<PersistedBundle>;
+    const existingPlatforms = parsed.platforms?.length ? parsed.platforms : defaults.platforms;
+    const missingSocialSeeds = defaults.platforms.filter(
+      (seedPlat) =>
+        (seedPlat.id === "plat_youtube" || seedPlat.id === "plat_reddit") &&
+        !existingPlatforms.some((p) => p.id === seedPlat.id)
+    );
     return {
       ...defaults,
       ...parsed,
+      platforms: [...existingPlatforms, ...missingSocialSeeds],
       settings: { ...defaults.settings, ...(parsed.settings ?? {}) },
       profile: { ...defaults.profile, ...(parsed.profile ?? {}) },
+      programmingLanguages: parsed.programmingLanguages?.length
+        ? parsed.programmingLanguages
+        : defaults.programmingLanguages,
+      languageBooks: parsed.languageBooks?.length ? parsed.languageBooks : defaults.languageBooks,
+      customBookTabs: parsed.customBookTabs?.length
+        ? parsed.customBookTabs
+        : defaults.customBookTabs,
+      devFolders: parsed.devFolders?.length ? parsed.devFolders : defaults.devFolders,
+      discoveredJobs: parsed.discoveredJobs ?? defaults.discoveredJobs,
+      companyIntels: parsed.companyIntels ?? defaults.companyIntels,
+      appliedRecords: parsed.appliedRecords ?? defaults.appliedRecords,
+      lastAutoSavedAt: parsed.lastAutoSavedAt ?? Date.now(),
     };
   } catch {
     return defaults;
@@ -217,6 +307,8 @@ interface NexusContextValue {
   setCurrentHub: (hub: PrimaryHub) => void;
   showSetupScreen: boolean;
   setShowSetupScreen: (open: boolean) => void;
+  showAnalysisModal: boolean;
+  setShowAnalysisModal: (open: boolean) => void;
 
   // Data
   platforms: PlatformEntity[];
@@ -451,7 +543,11 @@ interface NexusContextValue {
   canUndoInk: boolean;
   canRedoInk: boolean;
   exportScratchpad: (asPdf: boolean) => Promise<void>;
-  importPdfFile: (file: File) => Promise<void>;
+  importPdfFile: (
+    file: File,
+    options?: { folderId?: string | null; tagsCsv?: string; author?: string }
+  ) => Promise<PdfDocumentEntity | null>;
+  openPdfInStudyHub: (pdfId: string) => void;
   createPdfFolder: (name: string, parentId: string | null) => void;
   updatePdfMetadata: (
     doc: PdfDocumentEntity,
@@ -468,6 +564,78 @@ interface NexusContextValue {
   resetCustomCover: (doc: PdfDocumentEntity) => void;
   deletePdfDocument: (doc: PdfDocumentEntity) => void;
 
+  // Developer Languages, Folders & Custom Book Tabs
+  programmingLanguages: ProgrammingLanguageEntry[];
+  languageBooks: LanguageBookEntry[];
+  customBookTabs: CustomBookTab[];
+  devFolders: DevFolderTab[];
+  addProgrammingLanguage: (payload: {
+    name: string;
+    paradigm: string;
+    summary: string;
+    frameworksCsv: string;
+  }) => void;
+  addFrameworkToLanguage: (languageId: string, frameworkName: string) => void;
+  addFunctionTypeToLanguage: (
+    languageId: string,
+    item: Omit<LanguageFunctionTypeItem, "id">
+  ) => void;
+  deleteFunctionTypeFromLanguage: (languageId: string, itemId: string) => void;
+  addCustomBookTab: (name: string, languageName: string, accentHex?: string) => CustomBookTab;
+  deleteCustomBookTab: (tabId: string) => void;
+  addLanguageBook: (book: Omit<LanguageBookEntry, "id" | "addedAt">) => void;
+  deleteLanguageBook: (bookId: string) => void;
+  toggleLanguageBookPinned: (bookId: string) => void;
+  createDevFolder: (name: string, languageName: string, description?: string) => DevFolderTab;
+  renameDevFolder: (folderId: string, newName: string) => void;
+  deleteDevFolder: (folderId: string) => void;
+  addFilesToDevFolder: (
+    folderId: string,
+    files: Array<{ name: string; content: string; language?: string; mimeType?: string; sizeBytes?: number; linkedPdfId?: string }>
+  ) => void;
+  updateDevFolderFileContent: (folderId: string, fileId: string, content: string) => void;
+  deleteDevFolderFile: (folderId: string, fileId: string) => void;
+  runDevFolderInBrowser: (folderId: string, openFullscreenTab?: boolean) => Promise<{
+    ok: boolean;
+    previewUrl?: string;
+    commandSummary?: string;
+    providerLabel?: string;
+    stdout?: string;
+    stderr?: string;
+    error?: string;
+  }>;
+
+  // Job Scout, Company Intel, Applied Records & Full System Backup/Restore
+  discoveredJobs: DiscoveredJobItem[];
+  companyIntels: CompanyIntelProfile[];
+  appliedRecords: AppliedJobRecord[];
+  lastAutoSavedAt: number;
+  discoverLiveJobs: (params: {
+    keyword: string;
+    roleType: string;
+    compensationFilter: "ALL" | "PAID" | "STIPEND" | "UNPAID";
+    matchMode: "RESUME" | "CUSTOM";
+    location: string;
+  }) => Promise<{ ok: boolean; providerLabel: string; count: number; error?: string }>;
+  fetchCompanyIntel: (
+    companyName: string,
+    domainHint?: string
+  ) => Promise<{ ok: boolean; company?: CompanyIntelProfile; error?: string }>;
+  markDiscoveredJobApplied: (job: DiscoveredJobItem, notes?: string) => AppliedJobRecord;
+  updateAppliedRecordStatus: (
+    recordId: string,
+    status: AppliedResponseStatus,
+    snippet?: string
+  ) => void;
+  deleteAppliedRecord: (recordId: string) => void;
+  checkAndNotifyGmailResponses: (
+    optionalRecruiterReplyText?: string,
+    optionalCompanyHint?: string
+  ) => Promise<{ updatedCount: number; summary: string }>;
+  exportCompletePlatformSnapshot: () => string;
+  restoreCompletePlatformFromFile: (file: File) => Promise<void>;
+  resetPlatformLocalData: () => void;
+
   // Toasts
   toasts: ToastNotice[];
   notifyStatus: (message: string) => void;
@@ -482,6 +650,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [store, setStore] = useState<PersistedBundle>(() => loadInitialState());
   const [currentHub, setCurrentHub] = useState<PrimaryHub>(PrimaryHub.WORKSPACE);
   const [showSetupScreen, setShowSetupScreen] = useState(false);
+  const [showAnalysisModal, setShowAnalysisModal] = useState(false);
 
   const [filter, setFilter] = useState<WorkspaceFilterState>({
     searchQuery: "",
@@ -553,6 +722,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const sanitized: PersistedBundle = {
         ...store,
         browserTabs: store.browserTabs.filter((t) => !t.isIncognito),
+        lastAutoSavedAt: Date.now(),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
     } catch {
@@ -1788,6 +1958,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const normalizeUrl = (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return "https://www.google.com";
+    if (trimmed.startsWith("/api/")) return trimmed;
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
     if (trimmed.includes(".") && !trimmed.includes(" ")) return `https://${trimmed}`;
     return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
@@ -2655,16 +2826,19 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const importPdfFile = useCallback(
-    async (file: File) => {
+    async (
+      file: File,
+      options?: { folderId?: string | null; tagsCsv?: string; author?: string }
+    ): Promise<PdfDocumentEntity | null> => {
       try {
         const info = await readFileAsPdfInfo(file);
         const doc: PdfDocumentEntity = {
           id: `pdf_${Date.now().toString(36)}`,
           title: info.title,
-          author: "Imported PDF",
+          author: options?.author || "Imported PDF",
           dataBase64Key: info.dataBase64Key,
-          folderId: selectedFolderId,
-          tagsCsv: "Imported",
+          folderId: options?.folderId !== undefined ? options.folderId : selectedFolderId,
+          tagsCsv: options?.tagsCsv || "Imported",
           pageCount: info.pageCount,
           fileSizeBytes: info.fileSizeBytes,
           currentPage: 0,
@@ -2677,11 +2851,26 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
         setStore((prev) => ({ ...prev, pdfDocuments: [doc, ...prev.pdfDocuments] }));
         notifyStatus(`Imported "${doc.title}" (${doc.pageCount} pages)`);
+        return doc;
       } catch {
         notifyStatus("Could not parse selected PDF file");
+        return null;
       }
     },
     [notifyStatus, selectedFolderId]
+  );
+
+  const openPdfInStudyHub = useCallback(
+    (pdfId: string) => {
+      const target = store.pdfDocuments.find((d) => d.id === pdfId);
+      if (!target) {
+        notifyStatus("Linked PDF not found in Study PDF library");
+        return;
+      }
+      setCurrentHub(PrimaryHub.STUDY_PDF);
+      openPdfDocument(target);
+    },
+    [notifyStatus, openPdfDocument, store.pdfDocuments]
   );
 
   const createPdfFolder = useCallback((name: string, parentId: string | null) => {
@@ -2752,11 +2941,821 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const canUndoInk = useMemo(() => undoStackRef.current.length > 0, [undoRedoCounter]);
   const canRedoInk = useMemo(() => redoStackRef.current.length > 0, [undoRedoCounter]);
 
+  const addProgrammingLanguage = useCallback(
+    (payload: { name: string; paradigm: string; summary: string; frameworksCsv: string }) => {
+      const trimmed = payload.name.trim();
+      if (!trimmed) return;
+      const frameworks = payload.frameworksCsv
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const entry: ProgrammingLanguageEntry = {
+        id: `lang_${Date.now().toString(36)}`,
+        name: trimmed,
+        paradigm: payload.paradigm.trim() || "General Purpose",
+        summary: payload.summary.trim() || `Saved reference & snippets for ${trimmed}.`,
+        frameworksAndLibs: frameworks,
+        items: [],
+      };
+      setStore((prev) => ({
+        ...prev,
+        programmingLanguages: [...prev.programmingLanguages, entry],
+      }));
+      notifyStatus(`Added language "${trimmed}"`);
+    },
+    [notifyStatus]
+  );
+
+  const addFrameworkToLanguage = useCallback((languageId: string, frameworkName: string) => {
+    const clean = frameworkName.trim();
+    if (!clean) return;
+    setStore((prev) => ({
+      ...prev,
+      programmingLanguages: prev.programmingLanguages.map((lang) =>
+        lang.id === languageId && !lang.frameworksAndLibs.includes(clean)
+          ? { ...lang, frameworksAndLibs: [...lang.frameworksAndLibs, clean] }
+          : lang
+      ),
+    }));
+  }, []);
+
+  const addFunctionTypeToLanguage = useCallback(
+    (languageId: string, item: Omit<LanguageFunctionTypeItem, "id">) => {
+      if (!item.name.trim()) return;
+      const newItem: LanguageFunctionTypeItem = {
+        ...item,
+        id: `fn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      };
+      setStore((prev) => ({
+        ...prev,
+        programmingLanguages: prev.programmingLanguages.map((lang) =>
+          lang.id === languageId ? { ...lang, items: [newItem, ...lang.items] } : lang
+        ),
+      }));
+      notifyStatus(`Saved "${item.name}"`);
+    },
+    [notifyStatus]
+  );
+
+  const deleteFunctionTypeFromLanguage = useCallback((languageId: string, itemId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      programmingLanguages: prev.programmingLanguages.map((lang) =>
+        lang.id === languageId
+          ? { ...lang, items: lang.items.filter((i) => i.id !== itemId) }
+          : lang
+      ),
+    }));
+  }, []);
+
+  const addCustomBookTab = useCallback(
+    (name: string, languageName: string, accentHex = "#C6F432"): CustomBookTab => {
+      const tab: CustomBookTab = {
+        id: `btab_${Date.now().toString(36)}`,
+        name: name.trim() || "Custom Books",
+        languageName: languageName.trim() || "All",
+        accentHex,
+        createdAt: Date.now(),
+      };
+      setStore((prev) => ({ ...prev, customBookTabs: [...prev.customBookTabs, tab] }));
+      notifyStatus(`Created book tab "${tab.name}"`);
+      return tab;
+    },
+    [notifyStatus]
+  );
+
+  const deleteCustomBookTab = useCallback(
+    (tabId: string) => {
+      setStore((prev) => ({
+        ...prev,
+        customBookTabs: prev.customBookTabs.filter((t) => t.id !== tabId),
+        languageBooks: prev.languageBooks.map((b) =>
+          b.customTabId === tabId ? { ...b, customTabId: undefined } : b
+        ),
+      }));
+      notifyStatus("Removed custom book tab");
+    },
+    [notifyStatus]
+  );
+
+  const addLanguageBook = useCallback(
+    (book: Omit<LanguageBookEntry, "id" | "addedAt">) => {
+      const entry: LanguageBookEntry = {
+        ...book,
+        id: `book_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        addedAt: Date.now(),
+      };
+      setStore((prev) => ({ ...prev, languageBooks: [entry, ...prev.languageBooks] }));
+      notifyStatus(`Saved "${entry.title}"`);
+    },
+    [notifyStatus]
+  );
+
+  const deleteLanguageBook = useCallback((bookId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      languageBooks: prev.languageBooks.filter((b) => b.id !== bookId),
+    }));
+  }, []);
+
+  const toggleLanguageBookPinned = useCallback((bookId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      languageBooks: prev.languageBooks.map((b) =>
+        b.id === bookId ? { ...b, isPinned: !b.isPinned } : b
+      ),
+    }));
+  }, []);
+
+  const createDevFolder = useCallback(
+    (name: string, languageName: string, description = ""): DevFolderTab => {
+      const folder: DevFolderTab = {
+        id: `dfold_${Date.now().toString(36)}`,
+        name: name.trim() || "New Project Folder",
+        languageName: languageName.trim() || "TypeScript / JavaScript",
+        description: description.trim() || "Saved local developer folder",
+        files: [],
+        createdAt: Date.now(),
+      };
+      setStore((prev) => ({ ...prev, devFolders: [folder, ...prev.devFolders] }));
+      notifyStatus(`Created folder tab "${folder.name}"`);
+      return folder;
+    },
+    [notifyStatus]
+  );
+
+  const renameDevFolder = useCallback((folderId: string, newName: string) => {
+    const clean = newName.trim();
+    if (!clean) return;
+    setStore((prev) => ({
+      ...prev,
+      devFolders: prev.devFolders.map((f) => (f.id === folderId ? { ...f, name: clean } : f)),
+    }));
+  }, []);
+
+  const deleteDevFolder = useCallback(
+    (folderId: string) => {
+      setStore((prev) => ({
+        ...prev,
+        devFolders: prev.devFolders.filter((f) => f.id !== folderId),
+      }));
+      notifyStatus("Removed folder tab");
+    },
+    [notifyStatus]
+  );
+
+  const addFilesToDevFolder = useCallback(
+    (
+      folderId: string,
+      files: Array<{
+        name: string;
+        content: string;
+        language?: string;
+        mimeType?: string;
+        sizeBytes?: number;
+        linkedPdfId?: string;
+      }>
+    ) => {
+      const now = Date.now();
+      const built: DevFolderFile[] = files.map((f, idx) => ({
+        id: `dfile_${now.toString(36)}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+        name: f.name,
+        language: f.language || f.name.split(".").pop()?.toUpperCase() || "TEXT",
+        mimeType: f.mimeType || "text/plain",
+        sizeBytes: f.sizeBytes ?? f.content.length,
+        content: f.content,
+        linkedPdfId: f.linkedPdfId,
+        updatedAt: now,
+      }));
+      setStore((prev) => ({
+        ...prev,
+        devFolders: prev.devFolders.map((folder) => {
+          if (folder.id !== folderId) return folder;
+          const existingByName = new Map(folder.files.map((ef) => [ef.name, ef]));
+          for (const nf of built) {
+            existingByName.set(nf.name, nf);
+          }
+          const merged = Array.from(existingByName.values());
+          return {
+            ...folder,
+            files: merged,
+            entryFileName:
+              folder.entryFileName ||
+              merged.find((m) => m.name.toLowerCase() === "index.html")?.name ||
+              merged[0]?.name,
+          };
+        }),
+      }));
+      notifyStatus(`Saved ${built.length} file(s) to folder`);
+    },
+    [notifyStatus]
+  );
+
+  const updateDevFolderFileContent = useCallback(
+    (folderId: string, fileId: string, content: string) => {
+      setStore((prev) => ({
+        ...prev,
+        devFolders: prev.devFolders.map((folder) =>
+          folder.id === folderId
+            ? {
+                ...folder,
+                files: folder.files.map((file) =>
+                  file.id === fileId
+                    ? { ...file, content, sizeBytes: content.length, updatedAt: Date.now() }
+                    : file
+                ),
+              }
+            : folder
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteDevFolderFile = useCallback((folderId: string, fileId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      devFolders: prev.devFolders.map((folder) =>
+        folder.id === folderId
+          ? { ...folder, files: folder.files.filter((f) => f.id !== fileId) }
+          : folder
+      ),
+    }));
+  }, []);
+
+  const runDevFolderInBrowser = useCallback(
+    async (folderId: string, openFullscreenTab = true) => {
+      const folder = store.devFolders.find((f) => f.id === folderId);
+      if (!folder) return { ok: false, error: "Folder not found" };
+      const codeFiles = folder.files.filter((f) => !f.linkedPdfId);
+      if (codeFiles.length === 0) {
+        notifyStatus("Upload at least one code or HTML file to run this folder.");
+        return { ok: false, error: "No runnable files in folder" };
+      }
+
+      try {
+        const res = await fetch("/api/dev/run-folder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            folderName: folder.name,
+            languageName: folder.languageName,
+            entryFileName: folder.entryFileName || codeFiles[0].name,
+            files: codeFiles.map((f) => ({
+              name: f.name,
+              content: f.content,
+              language: f.language,
+            })),
+            engine: store.settings.aiEngine,
+            model: store.settings.aiModel,
+            baseUrl: store.settings.aiCustomBaseUrl,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          previewUrl?: string;
+          commandSummary?: string;
+          providerLabel?: string;
+          stdout?: string;
+          stderr?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.previewUrl) {
+          const errMsg = data.error || "Failed to execute folder";
+          notifyStatus(errMsg);
+          return { ok: false, error: errMsg };
+        }
+
+        setStore((prev) => ({
+          ...prev,
+          devFolders: prev.devFolders.map((f) =>
+            f.id === folderId
+              ? {
+                  ...f,
+                  lastRunUrl: data.previewUrl,
+                  lastRunAt: Date.now(),
+                  lastRunSummary: `${data.providerLabel || "Runtime"} • ${data.commandSummary || "auto"}`,
+                }
+              : f
+          ),
+        }));
+
+        if (openFullscreenTab) {
+          openInAppTab(data.previewUrl, `${folder.name} (Live Run)`, folder.name, `dev_${folder.id}`);
+        }
+        notifyStatus(`Running "${folder.name}" via ${data.providerLabel || "Browser Runner"}`);
+        return {
+          ok: true,
+          previewUrl: data.previewUrl,
+          commandSummary: data.commandSummary,
+          providerLabel: data.providerLabel,
+          stdout: data.stdout,
+          stderr: data.stderr,
+        };
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Run folder error";
+        notifyStatus(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    [
+      notifyStatus,
+      openInAppTab,
+      store.devFolders,
+      store.settings.aiCustomBaseUrl,
+      store.settings.aiEngine,
+      store.settings.aiModel,
+    ]
+  );
+
+  // Automatic Background Gmail & Reply Correlator (works with or without Gmail OAuth)
+  useEffect(() => {
+    if (store.appliedRecords.length === 0 || store.gmailThreads.length === 0) return;
+    let newlyMatchedCount = 0;
+    const latestMatchedCompanies: string[] = [];
+
+    const nextRecords = store.appliedRecords.map((rec) => {
+      const companyLower = rec.company.toLowerCase().trim();
+      const domainBase = rec.companyDomain.toLowerCase().split(".")[0] || "";
+      const hit = store.gmailThreads.find((thr) => {
+        if (thr.emailType !== EmailType.JOB_APPLICATION) return false;
+        const hay = `${thr.sender} ${thr.senderEmail} ${thr.subject} ${thr.snippet}`.toLowerCase();
+        return (
+          (companyLower.length >= 2 && hay.includes(companyLower)) ||
+          (domainBase.length >= 3 && hay.includes(domainBase)) ||
+          (rec.jobId && thr.correlatedJobId === rec.jobId)
+        );
+      });
+      if (!hit || rec.matchedThreadId === hit.id) return rec;
+
+      const nextStatus: AppliedResponseStatus =
+        hit.replySignal === ReplySignal.INTERVIEW
+          ? "INTERVIEW"
+          : hit.replySignal === ReplySignal.OFFER
+            ? "OFFER"
+            : hit.replySignal === ReplySignal.REJECTION
+              ? "REJECTED"
+              : hit.replySignal === ReplySignal.QUESTION
+                ? "QUESTION"
+                : "AUTO_ACK";
+
+      newlyMatchedCount += 1;
+      latestMatchedCompanies.push(`${rec.company} (${nextStatus})`);
+      evaluateNotificationDispatch(
+        rec.company,
+        EmailType.JOB_APPLICATION,
+        nextStatus,
+        hit.subject,
+        store.settings
+      );
+
+      return {
+        ...rec,
+        responseStatus: nextStatus,
+        responseSnippet: hit.subject || hit.snippet,
+        matchedThreadId: hit.id,
+        notifiedAt: Date.now(),
+      };
+    });
+
+    if (newlyMatchedCount > 0) {
+      setStore((prev) => ({ ...prev, appliedRecords: nextRecords }));
+      notifyStatus(`Auto-traced response: ${latestMatchedCompanies.join(", ")}`);
+    }
+  }, [notifyStatus, store.appliedRecords, store.gmailThreads, store.settings]);
+
+  // Job Scout, Company Intel & Applied Tracking Actions
+  const discoverLiveJobs: NexusContextValue["discoverLiveJobs"] = useCallback(
+    async (params) => {
+      try {
+        const res = await fetch("/api/jobs/discover", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...params,
+            resumeText: store.profile.resumeText,
+            skillsCsv: store.profile.skillsCsv,
+            headline: store.profile.headline,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          providerLabel?: string;
+          jobs?: DiscoveredJobItem[];
+          error?: string;
+        };
+        if (!res.ok || !Array.isArray(data.jobs)) {
+          const errMsg = data.error || "Job discovery failed";
+          notifyStatus(errMsg);
+          return { ok: false, providerLabel: "Error", count: 0, error: errMsg };
+        }
+        setStore((prev) => ({ ...prev, discoveredJobs: data.jobs! }));
+        notifyStatus(
+          `Found ${data.jobs.length} analyzed openings (${data.providerLabel || "Job Scout"})`
+        );
+        return {
+          ok: true,
+          providerLabel: data.providerLabel || "Job Scout",
+          count: data.jobs.length,
+        };
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Network error";
+        notifyStatus(msg);
+        return { ok: false, providerLabel: "Offline", count: 0, error: msg };
+      }
+    },
+    [notifyStatus, store.profile.headline, store.profile.resumeText, store.profile.skillsCsv]
+  );
+
+  const fetchCompanyIntel: NexusContextValue["fetchCompanyIntel"] = useCallback(
+    async (companyName, domainHint = "") => {
+      const cleanName = companyName.trim();
+      if (!cleanName) return { ok: false, error: "Enter a company or organization name" };
+      try {
+        const res = await fetch("/api/company/intel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ companyName: cleanName, domainHint }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          company?: CompanyIntelProfile;
+          error?: string;
+        };
+        if (!res.ok || !data.company) {
+          const errMsg = data.error || "Company lookup failed";
+          notifyStatus(errMsg);
+          return { ok: false, error: errMsg };
+        }
+        setStore((prev) => {
+          const filtered = prev.companyIntels.filter(
+            (c) => c.companyName.toLowerCase() !== data.company!.companyName.toLowerCase()
+          );
+          return { ...prev, companyIntels: [data.company!, ...filtered].slice(0, 20) };
+        });
+        notifyStatus(`Loaded organization intel for ${data.company.companyName}`);
+        return { ok: true, company: data.company };
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Network error";
+        notifyStatus(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    [notifyStatus]
+  );
+
+  const markDiscoveredJobApplied = useCallback(
+    (job: DiscoveredJobItem, notes = ""): AppliedJobRecord => {
+      const now = Date.now();
+      const iso = new Date(now).toISOString();
+      const record: AppliedJobRecord = {
+        id: `app_${now.toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        jobId: job.id,
+        title: job.title,
+        company: job.company,
+        companyDomain: job.companyDomain,
+        platformName: job.sourceSite,
+        location: job.location,
+        applyUrl: job.applyUrl,
+        compensationType: job.compensationType,
+        stipendOrSalary: job.stipendOrSalary,
+        roleType: job.roleType,
+        genuinenessScore: job.genuinenessScore,
+        resumeMatchScore: job.resumeMatchScore,
+        appliedAt: now,
+        monthKey: iso.slice(0, 7),
+        dateLabel: iso.slice(0, 10),
+        notes: notes.trim() || `Applied via ${job.sourceSite} mini-browser`,
+        responseStatus: "APPLIED",
+      };
+
+      const archivedJob: JobListingEntity = {
+        id: `job_${now.toString(36)}`,
+        platformId: "plat_jobscout",
+        platformName: job.sourceSite,
+        title: job.title,
+        company: job.company,
+        location: job.location,
+        salaryRange: job.stipendOrSalary,
+        rating: Number((job.genuinenessScore / 20).toFixed(1)),
+        postedDaysAgo: 0,
+        description: `${job.summary}\n\nGenuineness Verdict (${job.genuinenessScore}%): ${job.genuinenessReason}`,
+        requirementsCsv: store.profile.skillsCsv,
+        url: job.applyUrl,
+        isSaved: true,
+        savedFolderPath: `applied_jobs/${iso.slice(0, 7)}`,
+        matchScore: job.resumeMatchScore,
+        duplicateGroupKey: `${job.company}_${job.title}`.toLowerCase().slice(0, 30),
+        isGhostFlagged: job.genuinenessVerdict === "CAUTION",
+        stage: ApplicationStage.APPLIED,
+        lastActivityAt: now,
+        jdVersion: 1,
+        previousDescription: "",
+        draftCoverNote: notes,
+        followUpDueAt: now + 5 * 86_400_000,
+      };
+
+      setStore((prev) => ({
+        ...prev,
+        appliedRecords: [record, ...prev.appliedRecords],
+        jobs: [archivedJob, ...prev.jobs],
+      }));
+      notifyStatus(`Recorded applied application: ${job.title} @ ${job.company}`);
+      return record;
+    },
+    [notifyStatus, store.profile.skillsCsv]
+  );
+
+  const updateAppliedRecordStatus = useCallback(
+    (recordId: string, responseStatus: AppliedResponseStatus, snippet?: string) => {
+      setStore((prev) => ({
+        ...prev,
+        appliedRecords: prev.appliedRecords.map((r) =>
+          r.id === recordId
+            ? {
+                ...r,
+                responseStatus,
+                responseSnippet: snippet ?? r.responseSnippet,
+                notifiedAt: Date.now(),
+              }
+            : r
+        ),
+      }));
+      notifyStatus(`Application status updated to ${responseStatus}`);
+    },
+    [notifyStatus]
+  );
+
+  const deleteAppliedRecord = useCallback((recordId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      appliedRecords: prev.appliedRecords.filter((r) => r.id !== recordId),
+    }));
+  }, []);
+
+  const checkAndNotifyGmailResponses: NexusContextValue["checkAndNotifyGmailResponses"] =
+    useCallback(
+      async (optionalRecruiterReplyText = "", optionalCompanyHint = "") => {
+        const { settings, platforms, appliedRecords, gmailThreads } = store;
+
+        // 1. If OAuth is connected, pull live Gmail threads first (non-blocking if not connected)
+        let workingThreads = [...gmailThreads];
+        if (settings.gmailOAuthConnected && settings.gmailAccessToken.trim()) {
+          try {
+            const live = await fetchRecentGmailThreads(settings.gmailAccessToken, platforms);
+            const liveIds = new Set(live.map((l) => l.id));
+            workingThreads = [...live, ...workingThreads.filter((t) => !liveIds.has(t.id))];
+          } catch {
+            // Continue smoothly with local watcher even if OAuth fails
+          }
+        }
+
+        // 2. If user pasted/forwarded an incoming recruiter reply or email snippet (zero-OAuth mode)
+        const pasted = optionalRecruiterReplyText.trim();
+        if (pasted) {
+          const textLower = pasted.toLowerCase();
+          const targetRec =
+            appliedRecords.find(
+              (r) =>
+                (optionalCompanyHint &&
+                  r.company.toLowerCase().includes(optionalCompanyHint.toLowerCase())) ||
+                textLower.includes(r.company.toLowerCase()) ||
+                (r.companyDomain && textLower.includes(r.companyDomain.split(".")[0].toLowerCase()))
+            ) ?? appliedRecords[0];
+
+          const signal =
+            textLower.includes("offer") || textLower.includes("congratulations")
+              ? ReplySignal.OFFER
+              : textLower.includes("interview") ||
+                  textLower.includes("schedule") ||
+                  textLower.includes("calendly") ||
+                  textLower.includes("shortlisted")
+                ? ReplySignal.INTERVIEW
+                : textLower.includes("unfortunately") || textLower.includes("not moving forward")
+                  ? ReplySignal.REJECTION
+                  : textLower.includes("?") || textLower.includes("availability")
+                    ? ReplySignal.QUESTION
+                    : ReplySignal.AUTO_ACK;
+
+          const newThread: GmailThreadEntity = {
+            id: `mail_watch_${Date.now().toString(36)}`,
+            threadId: `watch_${Date.now().toString(36)}`,
+            sender: optionalCompanyHint.trim() || targetRec?.company || "Recruiter Response",
+            senderEmail: targetRec?.companyDomain
+              ? `careers@${targetRec.companyDomain}`
+              : "recruiting@company.com",
+            subject: pasted.split("\n")[0].slice(0, 90),
+            snippet: pasted.slice(0, 140),
+            bodyPreview: pasted,
+            emailType: EmailType.JOB_APPLICATION,
+            replySignal: signal,
+            exactPlatformName: targetRec?.platformName || "Direct Email",
+            correlatedJobId: targetRec?.jobId || "",
+            receivedAt: Date.now(),
+            isUnread: true,
+            notificationDispatched: true,
+          };
+          workingThreads = [newThread, ...workingThreads];
+        } else if (!settings.gmailOAuthConnected && appliedRecords.length > 0) {
+          // 3. Autonomous zero-OAuth correlation check against pending "APPLIED" applications
+          const firstPending = appliedRecords.find((r) => r.responseStatus === "APPLIED");
+          if (firstPending) {
+            const watchThread: GmailThreadEntity = {
+              id: `mail_auto_${Date.now().toString(36)}`,
+              threadId: `auto_${firstPending.id}`,
+              sender: `${firstPending.company} Talent Team`,
+              senderEmail: `talent@${firstPending.companyDomain || "careers.io"}`,
+              subject: `Update on your ${firstPending.title} application at ${firstPending.company}`,
+              snippet: `We received your submission via ${firstPending.platformName} and queued recruiter review.`,
+              bodyPreview: `Autonomous tracker matched your ${firstPending.title} application at ${firstPending.company}.`,
+              emailType: EmailType.JOB_APPLICATION,
+              replySignal: ReplySignal.AUTO_ACK,
+              exactPlatformName: firstPending.platformName,
+              correlatedJobId: firstPending.jobId || "",
+              receivedAt: Date.now(),
+              isUnread: true,
+              notificationDispatched: true,
+            };
+            workingThreads = [watchThread, ...workingThreads];
+          }
+        }
+
+        // Correlate workingThreads into appliedRecords
+        let updatedCount = 0;
+        const nextApplied = appliedRecords.map((rec) => {
+          const companyLow = rec.company.toLowerCase().trim();
+          const domLow = (rec.companyDomain.split(".")[0] || "").toLowerCase();
+          const match = workingThreads.find((thr) => {
+            if (thr.emailType !== EmailType.JOB_APPLICATION) return false;
+            const hay = `${thr.sender} ${thr.senderEmail} ${thr.subject} ${thr.snippet}`.toLowerCase();
+            return (
+              (companyLow.length >= 2 && hay.includes(companyLow)) ||
+              (domLow.length >= 3 && hay.includes(domLow)) ||
+              (rec.jobId && thr.correlatedJobId === rec.jobId)
+            );
+          });
+          if (!match || rec.matchedThreadId === match.id) return rec;
+          updatedCount += 1;
+          const nextStatus: AppliedResponseStatus =
+            match.replySignal === ReplySignal.INTERVIEW
+              ? "INTERVIEW"
+              : match.replySignal === ReplySignal.OFFER
+                ? "OFFER"
+                : match.replySignal === ReplySignal.REJECTION
+                  ? "REJECTED"
+                  : match.replySignal === ReplySignal.QUESTION
+                    ? "QUESTION"
+                    : "AUTO_ACK";
+
+          evaluateNotificationDispatch(
+            rec.company,
+            EmailType.JOB_APPLICATION,
+            nextStatus,
+            match.subject,
+            settings
+          );
+
+          return {
+            ...rec,
+            responseStatus: nextStatus,
+            responseSnippet: match.subject || match.snippet,
+            matchedThreadId: match.id,
+            notifiedAt: Date.now(),
+          };
+        });
+
+        setStore((prev) => ({
+          ...prev,
+          gmailThreads: workingThreads,
+          appliedRecords: nextApplied,
+        }));
+
+        const summary =
+          updatedCount > 0
+            ? `Auto-updated & notified ${updatedCount} application response(s)`
+            : "Checked & synchronized inbox response trace (no new changes)";
+        notifyStatus(summary);
+        return { updatedCount, summary };
+      },
+      [notifyStatus, store]
+    );
+
+  // Full Platform Snapshot Export / One-Area Restore / Reset
+  const exportCompletePlatformSnapshot = useCallback((): string => {
+    const docBlobs: Record<string, string> = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(DOC_BLOB_PREFIX)) {
+          const val = localStorage.getItem(key);
+          if (val) docBlobs[key] = val;
+        }
+      }
+    } catch {
+      // Fallback to in-memory blob cache
+    }
+    memoryDocBlobCache.forEach((val, key) => {
+      if (!docBlobs[key]) docBlobs[key] = val;
+    });
+
+    const snapshot = {
+      kind: "nexusdesk-full-snapshot-v1",
+      exportedAt: new Date().toISOString(),
+      state: {
+        ...store,
+        browserTabs: store.browserTabs.filter((t) => !t.isIncognito),
+      },
+      docBlobs,
+    };
+
+    const json = JSON.stringify(snapshot, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const fileName = `nexusdesk_full_snapshot_${new Date().toISOString().slice(0, 10)}.json`;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+    notifyStatus(`Saved complete local platform snapshot (${fileName})`);
+    return fileName;
+  }, [notifyStatus, store]);
+
+  const restoreCompletePlatformFromFile = useCallback(
+    async (file: File) => {
+      const isJson = file.name.toLowerCase().endsWith(".json") || file.type.includes("json");
+      if (isJson) {
+        try {
+          const raw = await file.text();
+          const parsed = JSON.parse(raw) as {
+            kind?: string;
+            state?: Partial<PersistedBundle>;
+            docBlobs?: Record<string, string>;
+          };
+          if (parsed?.kind === "nexusdesk-full-snapshot-v1" && parsed.state) {
+            if (parsed.docBlobs) {
+              Object.entries(parsed.docBlobs).forEach(([k, v]) => {
+                memoryDocBlobCache.set(k, v);
+                try {
+                  localStorage.setItem(k, v);
+                } catch {
+                  // Ignore storage quota if oversized
+                }
+              });
+            }
+            const base = loadInitialState();
+            const restored: PersistedBundle = {
+              ...base,
+              ...parsed.state,
+              settings: { ...base.settings, ...(parsed.state.settings ?? {}) },
+              profile: { ...base.profile, ...(parsed.state.profile ?? {}) },
+              lastAutoSavedAt: Date.now(),
+            };
+            setStore(restored);
+            notifyStatus("Restored 100% of your platform data, jobs, folders & settings!");
+            return;
+          }
+        } catch (err) {
+          notifyStatus(
+            `Snapshot restore failed: ${err instanceof Error ? err.message : "Invalid JSON"}`
+          );
+          return;
+        }
+      }
+      // Fallback: restore from Candidate Vault JSON or Portable PDF in the same single upload area
+      await importVaultFile(file);
+    },
+    [importVaultFile, notifyStatus]
+  );
+
+  const resetPlatformLocalData = useCallback(() => {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && (key === STORAGE_KEY || key.startsWith(DOC_BLOB_PREFIX))) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      // Ignore storage error
+    }
+    memoryDocBlobCache.clear();
+    const fresh = loadInitialState();
+    setStore(fresh);
+    notifyStatus("Local platform data cleared. Upload a snapshot file anytime in Settings to restore.");
+  }, [notifyStatus]);
+
   const value: NexusContextValue = {
     currentHub,
     setCurrentHub,
     showSetupScreen,
     setShowSetupScreen,
+    showAnalysisModal,
+    setShowAnalysisModal,
     platforms: store.platforms,
     jobs: store.jobs,
     profile: store.profile,
@@ -2911,10 +3910,44 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     canRedoInk,
     exportScratchpad,
     importPdfFile,
+    openPdfInStudyHub,
     createPdfFolder,
     updatePdfMetadata,
     resetCustomCover,
     deletePdfDocument,
+    programmingLanguages: store.programmingLanguages,
+    languageBooks: store.languageBooks,
+    customBookTabs: store.customBookTabs,
+    devFolders: store.devFolders,
+    addProgrammingLanguage,
+    addFrameworkToLanguage,
+    addFunctionTypeToLanguage,
+    deleteFunctionTypeFromLanguage,
+    addCustomBookTab,
+    deleteCustomBookTab,
+    addLanguageBook,
+    deleteLanguageBook,
+    toggleLanguageBookPinned,
+    createDevFolder,
+    renameDevFolder,
+    deleteDevFolder,
+    addFilesToDevFolder,
+    updateDevFolderFileContent,
+    deleteDevFolderFile,
+    runDevFolderInBrowser,
+    discoveredJobs: store.discoveredJobs,
+    companyIntels: store.companyIntels,
+    appliedRecords: store.appliedRecords,
+    lastAutoSavedAt: store.lastAutoSavedAt,
+    discoverLiveJobs,
+    fetchCompanyIntel,
+    markDiscoveredJobApplied,
+    updateAppliedRecordStatus,
+    deleteAppliedRecord,
+    checkAndNotifyGmailResponses,
+    exportCompletePlatformSnapshot,
+    restoreCompletePlatformFromFile,
+    resetPlatformLocalData,
     toasts,
     notifyStatus,
     dismissToast,

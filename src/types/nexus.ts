@@ -67,7 +67,9 @@ export const REPLY_SIGNAL_LABELS: Record<ReplySignal, string> = {
 
 export enum PrimaryHub {
   WORKSPACE = "WORKSPACE",
+  JOB_SCOUT = "JOB_SCOUT",
   CODOLIO = "CODOLIO",
+  SOCIAL = "SOCIAL",
   GMAIL = "GMAIL",
   STUDY_PDF = "STUDY_PDF",
   PROFILE = "PROFILE",
@@ -301,6 +303,73 @@ export interface CandidateProfileEntity {
   importantDocs?: ImportantDocumentItem[];
   customColumns?: CustomAutofillColumn[];
   savedImages?: SavedVaultImage[];
+}
+
+export interface LanguageFunctionTypeItem {
+  id: string;
+  name: string;
+  kind: "Function" | "Type" | "Hook" | "Class / Interface" | "Pattern";
+  signature: string;
+  frameworkOrLib: string;
+  description: string;
+  exampleCode: string;
+}
+
+export interface ProgrammingLanguageEntry {
+  id: string;
+  name: string;
+  paradigm: string;
+  summary: string;
+  frameworksAndLibs: string[];
+  items: LanguageFunctionTypeItem[];
+}
+
+export interface LanguageBookEntry {
+  id: string;
+  languageName: string;
+  customTabId?: string;
+  title: string;
+  author: string;
+  category: "Book" | "Official Docs" | "Cheatsheet" | "Course Notes" | "Code File";
+  notes: string;
+  linkedPdfId?: string;
+  referenceUrl?: string;
+  fileName?: string;
+  fileContent?: string;
+  isPinned: boolean;
+  addedAt: number;
+}
+
+export interface CustomBookTab {
+  id: string;
+  name: string;
+  languageName: string;
+  accentHex: string;
+  createdAt: number;
+}
+
+export interface DevFolderFile {
+  id: string;
+  name: string;
+  language: string;
+  mimeType: string;
+  sizeBytes: number;
+  content: string;
+  linkedPdfId?: string;
+  updatedAt: number;
+}
+
+export interface DevFolderTab {
+  id: string;
+  name: string;
+  languageName: string;
+  description: string;
+  entryFileName?: string;
+  files: DevFolderFile[];
+  lastRunUrl?: string;
+  lastRunAt?: number;
+  lastRunSummary?: string;
+  createdAt: number;
 }
 
 export interface AnswerVaultEntity {
@@ -552,3 +621,90 @@ export interface PdfReaderUiState {
   coupledZoomPan: boolean;
   stylusOnlyPalmRejection: boolean;
 }
+
+export type CompensationType = "PAID" | "STIPEND" | "UNPAID";
+
+export type AppliedResponseStatus =
+  | "APPLIED"
+  | "AUTO_ACK"
+  | "QUESTION"
+  | "INTERVIEW"
+  | "OFFER"
+  | "REJECTED";
+
+export interface DiscoveredJobItem {
+  id: string;
+  title: string;
+  company: string;
+  companyDomain: string;
+  location: string;
+  sourceSite: string;
+  applyUrl: string;
+  compensationType: CompensationType;
+  stipendOrSalary: string;
+  roleType: string;
+  genuinenessScore: number;
+  genuinenessVerdict: "VERIFIED_GENUINE" | "LIKELY_GENUINE" | "CAUTION";
+  genuinenessReason: string;
+  resumeMatchScore: number;
+  summary: string;
+  citations: Array<{ title: string; url: string }>;
+  discoveredAt: number;
+}
+
+export interface CompanyProductItem {
+  name: string;
+  category: string;
+  description: string;
+}
+
+export interface CompanyOfficePhoto {
+  title: string;
+  imageUrl: string;
+  sourceUrl: string;
+}
+
+export interface CompanyIntelProfile {
+  id: string;
+  companyName: string;
+  domain: string;
+  logoUrl: string;
+  orgType: string;
+  headquarters: string;
+  locations: string[];
+  valuationOrNetWorth: string;
+  founded: string;
+  employeeCount: string;
+  summary: string;
+  careersUrl: string;
+  products: CompanyProductItem[];
+  officePhotos: CompanyOfficePhoto[];
+  citations: Array<{ title: string; url: string }>;
+  usedLiveWebSearch: boolean;
+  fetchedAt: number;
+}
+
+export interface AppliedJobRecord {
+  id: string;
+  jobId?: string;
+  title: string;
+  company: string;
+  companyDomain: string;
+  platformName: string;
+  location: string;
+  applyUrl: string;
+  compensationType: CompensationType;
+  stipendOrSalary: string;
+  roleType: string;
+  genuinenessScore: number;
+  resumeMatchScore: number;
+  appliedAt: number;
+  monthKey: string;
+  dateLabel: string;
+  notes: string;
+  responseStatus: AppliedResponseStatus;
+  responseSnippet?: string;
+  matchedThreadId?: string;
+  notifiedAt?: number;
+}
+

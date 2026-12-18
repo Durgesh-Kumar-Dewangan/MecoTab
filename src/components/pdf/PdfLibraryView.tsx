@@ -84,7 +84,7 @@ export const PdfLibraryView: React.FC = () => {
 
   const visibleDocs = useMemo(() => {
     const q = pdfSearchQuery.trim().toLowerCase();
-    return pdfDocuments.filter((doc) => {
+    const filtered = pdfDocuments.filter((doc) => {
       if (selectedFolderId && doc.folderId !== selectedFolderId) return false;
       if (
         q &&
@@ -105,6 +105,10 @@ export const PdfLibraryView: React.FC = () => {
       }
       return true;
     });
+    if (pdfSmartView === PdfSmartView.RECENT) {
+      return [...filtered].sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0));
+    }
+    return filtered;
   }, [pdfDocuments, pdfSearchQuery, pdfSmartView, selectedFolderId]);
 
   const pinnedPct = pdfDocuments.length

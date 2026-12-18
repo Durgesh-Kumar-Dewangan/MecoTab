@@ -6,6 +6,7 @@ import {
   Copy,
   Cookie,
   Download,
+  ExternalLink,
   FileText,
   History,
   Lock,
@@ -16,6 +17,8 @@ import {
   Search,
   Shield,
   Trash2,
+  UserCheck,
+  Wand2,
   X,
 } from "lucide-react";
 import { BrowserTab } from "../../types/nexus";
@@ -246,8 +249,18 @@ export const BrowserActionsModal: React.FC<{
   onOpenFind: () => void;
   onToggleReader: () => void;
   onOpenLibrary: (sub: "bookmarks" | "history" | "downloads" | "cookies") => void;
+  onAutofill?: () => void;
+  onOpenSignups?: () => void;
   onClose: () => void;
-}> = ({ tab, onOpenFind, onToggleReader, onOpenLibrary, onClose }) => {
+}> = ({
+  tab,
+  onOpenFind,
+  onToggleReader,
+  onOpenLibrary,
+  onAutofill,
+  onOpenSignups,
+  onClose,
+}) => {
   const {
     settings,
     toggleAdBlock,
@@ -285,6 +298,28 @@ export const BrowserActionsModal: React.FC<{
         </div>
 
         <div className="grid grid-cols-2 gap-2">
+          {onAutofill && (
+            <OrvionCapsuleButton
+              label="Autofill Form"
+              limeFill
+              leadingIcon={<Wand2 className="w-3.5 h-3.5" />}
+              onClick={() => {
+                onAutofill();
+                onClose();
+              }}
+            />
+          )}
+          {onOpenSignups && (
+            <OrvionCapsuleButton
+              label="Signups & Full View"
+              filledDark
+              leadingIcon={<UserCheck className="w-3.5 h-3.5" />}
+              onClick={() => {
+                onOpenSignups();
+                onClose();
+              }}
+            />
+          )}
           <OrvionCapsuleButton
             label="Find in Page"
             leadingIcon={<Search className="w-3.5 h-3.5" />}
@@ -360,6 +395,15 @@ export const BrowserActionsModal: React.FC<{
             leadingIcon={<Check className="w-3.5 h-3.5" />}
             onClick={() => void copyUrl()}
           />
+          <a
+            href={tab.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] px-3 py-2 text-[12px] font-medium hover:border-[#C6F432]"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Open External</span>
+          </a>
         </div>
 
         <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#E0E3E6] dark:border-[#2B313A]">

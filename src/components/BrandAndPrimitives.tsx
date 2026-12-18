@@ -1,6 +1,8 @@
 import React, { useId } from "react";
 import { Search, X } from "lucide-react";
 
+export const OFFICIAL_LOGO_PATH = "/assets/aistudio/Screenshot_20261218-105427_17fa56fa.png";
+
 export const OrvionBrandMark: React.FC<{ onClick?: () => void; className?: string }> = ({
   onClick,
   className = "",
@@ -10,29 +12,13 @@ export const OrvionBrandMark: React.FC<{ onClick?: () => void; className?: strin
       type="button"
       onClick={onClick}
       aria-label="NexusDesk Home"
-      className={`shrink-0 inline-flex items-center justify-center rounded-lg p-1 transition-opacity hover:opacity-80 cursor-pointer ${className}`}
+      className={`shrink-0 inline-flex items-center justify-center rounded-xl overflow-hidden transition-opacity hover:opacity-85 cursor-pointer border border-[#E0E3E6] dark:border-[#2B313A] bg-[#111315] ${className}`}
     >
-      <svg width="26" height="26" viewBox="0 0 32 32" fill="none" className="text-[#111315] dark:text-[#F3F5F7]">
-        <line x1="7.2" y1="12" x2="10.8" y2="16.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        <line x1="7.2" y1="20.8" x2="10.8" y2="16.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        <line x1="10.8" y1="16.4" x2="16" y2="13.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        <line x1="16" y1="13.2" x2="21.2" y2="16.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        <line x1="24.8" y1="12" x2="21.2" y2="16.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        <line x1="24.8" y1="20.8" x2="21.2" y2="16.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        {[
-          [16, 5.6],
-          [16, 13.2],
-          [7.2, 12],
-          [24.8, 12],
-          [7.2, 20.8],
-          [24.8, 20.8],
-          [16, 26.8],
-          [10.8, 16.4],
-          [21.2, 16.4],
-        ].map(([cx, cy], i) => (
-          <circle key={i} cx={cx} cy={cy} r="2.7" fill="currentColor" />
-        ))}
-      </svg>
+      <img
+        src={OFFICIAL_LOGO_PATH}
+        alt="Official Platform Logo"
+        className="w-8 h-8 object-cover"
+      />
     </button>
   );
 };
