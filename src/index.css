@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --nd-canvas: #ECEEEF;
+    --nd-card: #FFFFFF;
+    --nd-card-subtle: #F6F7F7;
+    --nd-well: #E7E9EB;
+    --nd-border: #E0E3E6;
+    --nd-text: #111315;
+    --nd-text-muted: #757B82;
+    --nd-hatch: #A7ADB4;
+    --nd-lime: #C6F432;
+    --nd-lime-soft: #D7FA66;
+    --nd-lime-container: #EFFCC2;
+    --nd-ink: #111315;
+  }
+
+  .dark {
+    --nd-canvas: #0E1012;
+    --nd-card: #16191D;
+    --nd-card-subtle: #1D2126;
+    --nd-well: #23282F;
+    --nd-border: #2B313A;
+    --nd-text: #F3F5F7;
+    --nd-text-muted: #98A0AA;
+    --nd-hatch: #565E68;
+    --nd-lime: #C6F432;
+    --nd-lime-soft: #D7FA66;
+    --nd-lime-container: #2B3510;
+    --nd-ink: #111315;
+  }
+
+  body {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--nd-canvas);
+    color: var(--nd-text);
+  }
+
+  code, pre, .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(117, 123, 130, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(117, 123, 130, 0.45);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

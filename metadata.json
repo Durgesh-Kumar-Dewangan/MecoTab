@@ -1,0 +1,6 @@
+{
+  "name": "NexusDesk",
+  "description": "Unified multi-pane job, social, Gmail, Codolio developer tracker, and PDF study scratchpad workspace",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
