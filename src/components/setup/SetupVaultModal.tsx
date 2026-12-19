@@ -1,23 +1,52 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Archive,
+  BellRing,
+  Calendar,
+  Check,
   CheckCircle2,
+  Copy,
   Cpu,
+  Database,
   Download,
   ExternalLink,
   FileDown,
   FileUp,
+  FolderSync,
+  Globe,
+  HardDrive,
+  History,
+  Keyboard,
   KeyRound,
+  Lock,
+  Puzzle,
+  QrCode,
+  Radio,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   Sun,
   Trash2,
+  Unlock,
   UploadCloud,
   X,
 } from "lucide-react";
 import { AiBillingTier, AiSynthesisEngine, AppThemeMode } from "../../types/nexus";
 import { AI_PROVIDER_PRESETS } from "../../data/seedData";
 import { formatActiveAiLabel } from "../../utils/aiAndGmail";
+import {
+  acceptWebRtcSyncOffer,
+  createWebRtcSyncSender,
+  isFileSystemAccessSupported,
+  WebRtcSenderSession,
+} from "../../utils/localSystemTools";
+import {
+  buildBookmarkletHref,
+  ExtensionBrowserTarget,
+} from "../../utils/browserExtensionBuilder";
+import { PWAInstallButton } from "./PWAStatusWidgets";
+import { QrQuickTransferModal } from "./QrQuickTransferModal";
+import { KeyboardShortcutsTab } from "./KeyboardShortcutsTab";
 import { useNexus } from "../../context/NexusContext";
 import {
   GeminiCard,
@@ -25,6 +54,13 @@ import {
   GeminiPill,
   OrvionCapsuleButton,
 } from "../BrandAndPrimitives";
+
+type SettingsTab =
+  | "AI_THEME"
+  | "LOCAL_SYSTEM"
+  | "BROWSER_EXTENSION"
+  | "BACKUP_GMAIL"
+  | "SHORTCUTS";
 
 interface ProviderSecretStatus {
   gemini: boolean;
@@ -67,13 +103,104 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
     exportVaultAsJson,
     importVaultFile,
     exportCompletePlatformSnapshot,
-    restoreCompletePlatformFromFile,
+    exportCompleteWorkspaceZip,
+    restoreMultipleFilesInOneArea,
+    recoverFromLocalMirror,
+    setBackupAutoDownload,
+    simulateOverdueBackupPrompt,
     resetPlatformLocalData,
     lastAutoSavedAt,
+    setExtensionDockVisible,
+    setExtensionDockMinimized,
+    getExtensionSyncBundle,
+    downloadBrowserExtensionPack,
+    folderSyncName,
+    folderAutoSyncEnabled,
+    lastFolderSyncAt,
+    setFolderAutoSyncEnabled,
+    connectOsSyncFolder,
+    syncNowToOsFolder,
+    localQuota,
+    refreshLocalQuota,
+    syncSnapshotToOpfs,
+    restoreSnapshotFromOpfs,
+    exportEncryptedBackup,
+    importEncryptedBackupText,
+    exportInterviewsCalendarIcs,
+    triggerInterviewLocalNotification,
+    getRawSnapshotJsonText,
+    mergeSyncedSnapshotJson,
+    timeMachineCheckpoints,
+    createTimeMachineCheckpoint,
+    restoreTimeMachineCheckpoint,
+    deleteTimeMachineCheckpointById,
+    notifyStatus,
   } = useNexus();
 
+  const [activeSettingsTab, setActiveSettingsTab] =
+    useState<SettingsTab>("AI_THEME");
+
   const [confirmReset, setConfirmReset] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
+  const [restoreFeedback, setRestoreFeedback] = useState<{
+    count: number;
+    summary: string;
+  } | null>(null);
   const fullRestoreRef = useRef<HTMLInputElement>(null);
+
+  // Local System Sync Tab State
+  const [encPassphrase, setEncPassphrase] = useState("");
+  const [decPassphrase, setDecPassphrase] = useState("");
+  const encFileRef = useRef<HTMLInputElement>(null);
+  const [webrtcRole, setWebrtcRole] = useState<"SEND" | "RECEIVE">("SEND");
+  const [webrtcStatus, setWebrtcStatus] = useState("");
+  const [offerCodeOut, setOfferCodeOut] = useState("");
+  const [answerCodeIn, setAnswerCodeIn] = useState("");
+  const [offerCodeIn, setOfferCodeIn] = useState("");
+  const [answerCodeOut, setAnswerCodeOut] = useState("");
+  const senderSessionRef = useRef<WebRtcSenderSession | null>(null);
+  const [qrModalState, setQrModalState] = useState<{
+    open: boolean;
+    mode: "VCARD" | "WORKSPACE" | "PORTFOLIO" | "LINKEDIN" | "CUSTOM";
+    customText: string;
+    tab?: "GENERATE" | "SCAN";
+    scanTarget?: "OFFER" | "ANSWER" | null;
+  }>({ open: false, mode: "WORKSPACE", customText: "", tab: "GENERATE", scanTarget: null });
+  const [checkpointLabel, setCheckpointLabel] = useState("");
+  const [isSavingCheckpoint, setIsSavingCheckpoint] = useState(false);
+
+  // Browser Extension Tab State
+  const [selectedBrowserTarget, setSelectedBrowserTarget] =
+    useState<ExtensionBrowserTarget>("CHROME_EDGE");
+  const [copiedBookmarklet, setCopiedBookmarklet] = useState(false);
+  const [copiedSyncJson, setCopiedSyncJson] = useState(false);
+
+  const extensionBundle = useMemo(
+    () => getExtensionSyncBundle(),
+    [getExtensionSyncBundle]
+  );
+  const bookmarkletHref = useMemo(
+    () => buildBookmarkletHref(extensionBundle),
+    [extensionBundle]
+  );
+
+  useEffect(() => {
+    void refreshLocalQuota();
+    return () => {
+      senderSessionRef.current?.close();
+    };
+  }, [refreshLocalQuota]);
+
+  const handleOneAreaRestore = async (files: FileList | File[] | null) => {
+    if (!files || files.length === 0) return;
+    setIsRestoring(true);
+    try {
+      const result = await restoreMultipleFilesInOneArea(files);
+      setRestoreFeedback({ count: result.restoredCount, summary: result.summary });
+    } finally {
+      setIsRestoring(false);
+    }
+  };
 
   const [gmailClientId, setGmailClientId] = useState(settings.gmailClientId);
   const [gmailRedirectUri, setGmailRedirectUri] = useState(
@@ -157,27 +284,59 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[24px] bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] p-5 shadow-2xl space-y-4">
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+      <div className="w-full max-w-2xl max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto rounded-[20px] sm:rounded-[24px] bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] p-3.5 sm:p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-[19px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
-              Setup & AI Provider Settings
+            <h2 className="text-[18px] sm:text-[19px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
+              Settings, Local Sync & Browser Extension
             </h2>
             <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-              Choose Paid or Unpaid AI Providers (Gemini, Groq, OpenAI, Custom/Ollama) & Local Backup
+              AI providers, local-device storage sync, floating browser extensions & backups
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close setup"
-            className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
+        {/* Settings Category Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 border-b border-[#E0E3E6] dark:border-[#2B313A]">
+          {(
+            [
+              { id: "AI_THEME", label: "AI & Theme", icon: <Sparkles className="w-3.5 h-3.5" /> },
+              { id: "LOCAL_SYSTEM", label: "Local System Sync", icon: <HardDrive className="w-3.5 h-3.5" /> },
+              { id: "BROWSER_EXTENSION", label: "Browser Extension", icon: <Puzzle className="w-3.5 h-3.5" /> },
+              { id: "BACKUP_GMAIL", label: "Backup & Gmail", icon: <Archive className="w-3.5 h-3.5" /> },
+              { id: "SHORTCUTS", label: "Shortcuts", icon: <Keyboard className="w-3.5 h-3.5" /> },
+            ] as Array<{ id: SettingsTab; label: string; icon: React.ReactNode }>
+          ).map((tab) => {
+            const active = activeSettingsTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveSettingsTab(tab.id)}
+                className={`shrink-0 inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                  active
+                    ? "bg-[#C6F432] text-[#111315]"
+                    : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA] border border-[#E0E3E6] dark:border-[#2B313A]"
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeSettingsTab === "AI_THEME" && (
+        <>
         {/* Workspace Theme */}
         <GeminiCard subtle className="space-y-2.5 !p-4">
           <div className="flex items-center gap-2">
@@ -398,7 +557,565 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
             )}
           </div>
         </GeminiCard>
+        </>
+        )}
 
+        {/* TAB 2: LOCAL SYSTEM SYNC (ZERO CLOUD DB — ALL ON USER'S OWN SYSTEM) */}
+        {activeSettingsTab === "LOCAL_SYSTEM" && (
+          <div className="space-y-3.5">
+            {/* 1. PWA Offline Install + OPFS Disk Storage */}
+            <GeminiCard subtle className="space-y-2.5 !p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <HardDrive className="w-4 h-4 text-[#C6F432]" />
+                  <h3 className="text-[14px] font-semibold">
+                    Offline App (PWA) & High-Capacity OPFS Disk
+                  </h3>
+                </div>
+                {localQuota.quotaMb > 0 && (
+                  <GeminiPill
+                    text={`${localQuota.usageMb} MB / ${localQuota.quotaMb} MB local quota`}
+                    tone="lime"
+                  />
+                )}
+              </div>
+              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                Install onto your phone or computer to work offline anytime, and store snapshots inside your browser's private local disk (OPFS) with zero cloud database.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <PWAInstallButton />
+                <OrvionCapsuleButton
+                  label="Save to OPFS Disk"
+                  filledDark
+                  leadingIcon={<Database className="w-3.5 h-3.5" />}
+                  onClick={() => void syncSnapshotToOpfs()}
+                />
+                <OrvionCapsuleButton
+                  label="Restore from OPFS"
+                  onClick={() => void restoreSnapshotFromOpfs()}
+                />
+                <OrvionCapsuleButton
+                  label="QR Quick-Transfer"
+                  leadingIcon={<QrCode className="w-3.5 h-3.5" />}
+                  onClick={() =>
+                    setQrModalState({ open: true, mode: "VCARD", customText: "" })
+                  }
+                />
+              </div>
+            </GeminiCard>
+
+            {/* 2. Direct OS Folder Live-Sync */}
+            <GeminiCard subtle className="space-y-2.5 !p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FolderSync className="w-4 h-4 text-[#C6F432]" />
+                  <h3 className="text-[14px] font-semibold">
+                    Direct Computer / Device Folder Live-Sync
+                  </h3>
+                </div>
+                <GeminiPill
+                  text={folderSyncName ? `Folder: ${folderSyncName}` : isFileSystemAccessSupported() ? "Ready to Mount" : "Use ZIP / OPFS"}
+                  tone={folderSyncName ? "lime" : "neutral"}
+                />
+              </div>
+              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                Pick a real folder on your hard drive once to write <code className="font-mono">nexusdesk-snapshot-latest.json</code>, <code className="font-mono">nexusdesk-applied-jobs.json</code>, and Markdown profile automatically.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <OrvionCapsuleButton
+                  label={folderSyncName ? "Switch Folder" : "Mount Local Folder"}
+                  limeFill
+                  leadingIcon={<FolderSync className="w-3.5 h-3.5" />}
+                  onClick={() => void connectOsSyncFolder()}
+                />
+                {folderSyncName && (
+                  <OrvionCapsuleButton
+                    label="Sync Now"
+                    onClick={() => void syncNowToOsFolder()}
+                  />
+                )}
+                <label className="inline-flex items-center gap-2 text-[11px] font-medium cursor-pointer ml-auto">
+                  <input
+                    type="checkbox"
+                    checked={folderAutoSyncEnabled}
+                    onChange={(e) => setFolderAutoSyncEnabled(e.target.checked)}
+                    className="accent-[#111315] dark:accent-[#C6F432]"
+                  />
+                  Auto-write on edits {lastFolderSyncAt ? `(${new Date(lastFolderSyncAt).toLocaleTimeString()})` : ""}
+                </label>
+              </div>
+            </GeminiCard>
+
+            {/* 3. WebCrypto AES-256-GCM Encrypted Local Backup */}
+            <GeminiCard subtle className="space-y-2.5 !p-4">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-[#C6F432]" />
+                <h3 className="text-[14px] font-semibold">
+                  Passphrase-Encrypted Local Archive (AES-256-GCM)
+                </h3>
+              </div>
+              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                Encrypt your entire workspace locally in-browser before saving to USB or cloud drive. No server ever sees your passphrase.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="password"
+                    value={encPassphrase}
+                    onChange={(e) => setEncPassphrase(e.target.value)}
+                    placeholder="New encryption passphrase..."
+                    className="flex-1 min-w-0 rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-1.5 text-[12px]"
+                  />
+                  <OrvionCapsuleButton
+                    label="Encrypt Export"
+                    limeFill
+                    onClick={() => {
+                      if (!encPassphrase.trim()) {
+                        notifyStatus("Enter an encryption passphrase first");
+                        return;
+                      }
+                      void exportEncryptedBackup(encPassphrase);
+                    }}
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="password"
+                    value={decPassphrase}
+                    onChange={(e) => setDecPassphrase(e.target.value)}
+                    placeholder="Passphrase to unlock..."
+                    className="flex-1 min-w-0 rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-1.5 text-[12px]"
+                  />
+                  <input
+                    ref={encFileRef}
+                    type="file"
+                    accept=".json,.nxenc.json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.currentTarget.value = "";
+                      if (!f) return;
+                      const txt = await f.text();
+                      await importEncryptedBackupText(txt, decPassphrase);
+                    }}
+                  />
+                  <OrvionCapsuleButton
+                    label="Unlock File"
+                    leadingIcon={<Unlock className="w-3.5 h-3.5" />}
+                    onClick={() => {
+                      if (!decPassphrase.trim()) {
+                        notifyStatus("Enter passphrase before picking .nxenc.json file");
+                        return;
+                      }
+                      encFileRef.current?.click();
+                    }}
+                  />
+                </div>
+              </div>
+            </GeminiCard>
+
+            {/* 4. Device-to-Device WebRTC P2P Sync (Phone <-> Laptop) */}
+            <GeminiCard subtle className="space-y-2.5 !p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Radio className="w-4 h-4 text-[#C6F432]" />
+                  <h3 className="text-[14px] font-semibold">
+                    Phone ↔ Laptop Direct P2P Sync (WebRTC)
+                  </h3>
+                </div>
+                <div className="flex gap-1">
+                  <GeminiFilterPill
+                    label="Send from This Device"
+                    selected={webrtcRole === "SEND"}
+                    onClick={() => setWebrtcRole("SEND")}
+                  />
+                  <GeminiFilterPill
+                    label="Receive on This Device"
+                    selected={webrtcRole === "RECEIVE"}
+                    onClick={() => setWebrtcRole("RECEIVE")}
+                  />
+                </div>
+              </div>
+
+              {webrtcRole === "SEND" ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    <OrvionCapsuleButton
+                      label="1. Generate Offer Code"
+                      limeFill
+                      onClick={async () => {
+                        senderSessionRef.current?.close();
+                        setWebrtcStatus("Gathering ICE connection...");
+                        const sess = await createWebRtcSyncSender(
+                          getRawSnapshotJsonText(),
+                          (st) => setWebrtcStatus(st)
+                        );
+                        senderSessionRef.current = sess;
+                        setOfferCodeOut(sess.offerCode);
+                        setWebrtcStatus("Copy Offer Code to Receiver device, then paste its Answer Code below.");
+                      }}
+                    />
+                    {offerCodeOut && (
+                      <>
+                        <OrvionCapsuleButton
+                          label="Copy Offer Code"
+                          leadingIcon={<Copy className="w-3.5 h-3.5" />}
+                          onClick={() => {
+                            void navigator.clipboard.writeText(offerCodeOut);
+                            notifyStatus("Copied WebRTC Offer Code");
+                          }}
+                        />
+                        <OrvionCapsuleButton
+                          label="Show Offer QR"
+                          leadingIcon={<QrCode className="w-3.5 h-3.5" />}
+                          onClick={() =>
+                            setQrModalState({
+                              open: true,
+                              mode: "CUSTOM",
+                              customText: offerCodeOut,
+                            })
+                          }
+                        />
+                      </>
+                    )}
+                  </div>
+                  {offerCodeOut && (
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={answerCodeIn}
+                        onChange={(e) => setAnswerCodeIn(e.target.value)}
+                        placeholder="2. Paste Answer Code from other device..."
+                        className="flex-1 rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-1.5 text-[11px] font-mono"
+                      />
+                      <OrvionCapsuleButton
+                        label="Scan Answer QR"
+                        leadingIcon={<QrCode className="w-3.5 h-3.5" />}
+                        onClick={() =>
+                          setQrModalState({
+                            open: true,
+                            mode: "CUSTOM",
+                            customText: "",
+                            tab: "SCAN",
+                            scanTarget: "ANSWER",
+                          })
+                        }
+                      />
+                      <OrvionCapsuleButton
+                        label="Connect & Send"
+                        filledDark
+                        onClick={async () => {
+                          if (!senderSessionRef.current || !answerCodeIn.trim()) return;
+                          await senderSessionRef.current.applyAnswerCode(answerCodeIn);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={offerCodeIn}
+                      onChange={(e) => setOfferCodeIn(e.target.value)}
+                      placeholder="1. Paste Offer Code from Sender device..."
+                      className="flex-1 rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-1.5 text-[11px] font-mono"
+                    />
+                    <OrvionCapsuleButton
+                      label="Scan Offer QR"
+                      leadingIcon={<QrCode className="w-3.5 h-3.5" />}
+                      onClick={() =>
+                        setQrModalState({
+                          open: true,
+                          mode: "CUSTOM",
+                          customText: "",
+                          tab: "SCAN",
+                          scanTarget: "OFFER",
+                        })
+                      }
+                    />
+                    <OrvionCapsuleButton
+                      label="Accept & Create Answer"
+                      limeFill
+                      onClick={async () => {
+                        if (!offerCodeIn.trim()) return;
+                        setWebrtcStatus("Connecting...");
+                        const res = await acceptWebRtcSyncOffer(
+                          offerCodeIn,
+                          (json) => {
+                            void mergeSyncedSnapshotJson(json);
+                          },
+                          (st) => setWebrtcStatus(st)
+                        );
+                        setAnswerCodeOut(res.answerCode);
+                        setWebrtcStatus("Copy Answer Code back to Sender device to start streaming.");
+                      }}
+                    />
+                  </div>
+                  {answerCodeOut && (
+                    <div className="flex flex-wrap gap-2">
+                      <OrvionCapsuleButton
+                        label="Copy Answer Code for Sender"
+                        leadingIcon={<Copy className="w-3.5 h-3.5" />}
+                        onClick={() => {
+                          void navigator.clipboard.writeText(answerCodeOut);
+                          notifyStatus("Copied WebRTC Answer Code");
+                        }}
+                      />
+                      <OrvionCapsuleButton
+                        label="Show Answer QR"
+                        leadingIcon={<QrCode className="w-3.5 h-3.5" />}
+                        onClick={() =>
+                          setQrModalState({
+                            open: true,
+                            mode: "CUSTOM",
+                            customText: answerCodeOut,
+                          })
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {webrtcStatus && (
+                <p className="text-[11px] font-medium text-[#10B981]">{webrtcStatus}</p>
+              )}
+            </GeminiCard>
+
+            {/* 5. Local Interview Calendar (.ics) & Browser Reminders */}
+            <GeminiCard subtle className="space-y-2.5 !p-4">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#C6F432]" />
+                <h3 className="text-[14px] font-semibold">
+                  Local Interview Calendar (.ics) & Notifications
+                </h3>
+              </div>
+              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                Export all paired company interview rounds directly to Apple, Android, or Outlook Calendar, and trigger native desktop/phone reminders locally.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <OrvionCapsuleButton
+                  label="Export Interviews (.ics)"
+                  limeFill
+                  leadingIcon={<Calendar className="w-3.5 h-3.5" />}
+                  onClick={() => exportInterviewsCalendarIcs()}
+                />
+                <OrvionCapsuleButton
+                  label="Enable Local Reminders"
+                  leadingIcon={<BellRing className="w-3.5 h-3.5" />}
+                  onClick={() => void triggerInterviewLocalNotification()}
+                />
+              </div>
+            </GeminiCard>
+          </div>
+        )}
+
+        {/* TAB 3: BROWSER EXTENSION & FLOATING COMPANION */}
+        {activeSettingsTab === "BROWSER_EXTENSION" && (
+          <div className="space-y-3.5">
+            {/* In-App Floating Companion Controls */}
+            <GeminiCard subtle className="space-y-2.5 !p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Puzzle className="w-4 h-4 text-[#C6F432]" />
+                  <h3 className="text-[14px] font-semibold">
+                    Floating Screen Window (Drag & Hold • Hide as Icon)
+                  </h3>
+                </div>
+                <GeminiPill
+                  text={
+                    settings.extensionDockVisible === false
+                      ? "Hidden"
+                      : settings.extensionDockMinimized !== false
+                        ? "Minimized Icon"
+                        : "Expanded Window"
+                  }
+                  tone="lime"
+                />
+              </div>
+              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                Keep a draggable NexusDesk floating icon or companion panel over any screen to jump between sites, open tabs, 1-click autofill, and tap-to-copy every profile field & custom column.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <OrvionCapsuleButton
+                  label={
+                    settings.extensionDockVisible === false
+                      ? "Show Floating Extension"
+                      : "Hide Completely"
+                  }
+                  filledDark={settings.extensionDockVisible !== false}
+                  limeFill={settings.extensionDockVisible === false}
+                  onClick={() =>
+                    setExtensionDockVisible(settings.extensionDockVisible === false)
+                  }
+                />
+                <OrvionCapsuleButton
+                  label="Expand Floating Window"
+                  limeFill
+                  onClick={() => {
+                    setExtensionDockVisible(true);
+                    setExtensionDockMinimized(false);
+                    onClose();
+                  }}
+                />
+                <OrvionCapsuleButton
+                  label="Collapse to Floating Icon"
+                  onClick={() => {
+                    setExtensionDockVisible(true);
+                    setExtensionDockMinimized(true);
+                  }}
+                />
+              </div>
+            </GeminiCard>
+
+            {/* Download Real Browser Extensions for Chrome/Edge/Firefox/Safari */}
+            <GeminiCard subtle className="space-y-3 !p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#C6F432]" />
+                  <h3 className="text-[14px] font-semibold">
+                    Get Extensions for Your Browsers (All Websites)
+                  </h3>
+                </div>
+                <GeminiPill
+                  text={`${extensionBundle.customColumns.length} Custom Columns Synced`}
+                />
+              </div>
+              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                Download a complete, pre-synced Manifest V3 browser extension for Chrome, Edge, Brave, Firefox, or Safari. Works on external job portals with the exact same draggable floating window, hide-as-icon button, 1-click autofill, per-data copy chips, and website jumper.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(
+                  [
+                    {
+                      id: "CHROME_EDGE",
+                      title: "Chrome / Edge / Brave",
+                      sub: "MV3 ZIP • Load Unpacked",
+                    },
+                    {
+                      id: "FIREFOX",
+                      title: "Mozilla Firefox",
+                      sub: "Gecko MV3 • about:debugging",
+                    },
+                    {
+                      id: "SAFARI",
+                      title: "Apple Safari",
+                      sub: "macOS / iOS Web Extension",
+                    },
+                  ] as Array<{ id: ExtensionBrowserTarget; title: string; sub: string }>
+                ).map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setSelectedBrowserTarget(b.id)}
+                    className={`rounded-2xl p-3 text-left border cursor-pointer transition-colors ${
+                      selectedBrowserTarget === b.id
+                        ? "bg-[#111315] text-white dark:bg-white dark:text-[#111315] border-transparent"
+                        : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A]"
+                    }`}
+                  >
+                    <p className="text-[12px] font-semibold">{b.title}</p>
+                    <p className="text-[10px] opacity-75 mt-0.5">{b.sub}</p>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <OrvionCapsuleButton
+                  label={`Download ${
+                    selectedBrowserTarget === "CHROME_EDGE"
+                      ? "Chrome / Edge / Brave"
+                      : selectedBrowserTarget === "FIREFOX"
+                        ? "Firefox"
+                        : "Safari"
+                  } Extension (.zip)`}
+                  limeFill
+                  leadingIcon={<Download className="w-3.5 h-3.5" />}
+                  onClick={() => downloadBrowserExtensionPack(selectedBrowserTarget)}
+                />
+                <OrvionCapsuleButton
+                  label={copiedSyncJson ? "Copied Sync JSON" : "Copy Live Sync JSON"}
+                  leadingIcon={
+                    copiedSyncJson ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )
+                  }
+                  onClick={() => {
+                    void navigator.clipboard.writeText(
+                      JSON.stringify(extensionBundle, null, 2)
+                    );
+                    setCopiedSyncJson(true);
+                    setTimeout(() => setCopiedSyncJson(false), 1800);
+                    notifyStatus("Copied Extension Sync JSON to paste in any browser extension");
+                  }}
+                />
+              </div>
+
+              <div className="rounded-xl bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] p-3 text-[11px] text-[#757B82] dark:text-[#98A0AA] space-y-1">
+                <p className="font-semibold text-[#111315] dark:text-[#F3F5F7]">
+                  Quick Install Guide:
+                </p>
+                <p>
+                  1. Unzip the downloaded extension folder • 2. Open{" "}
+                  <code className="font-mono">chrome://extensions</code> (or{" "}
+                  <code className="font-mono">about:debugging</code> in Firefox) • 3. Enable Developer Mode → Load Unpacked folder.
+                </p>
+              </div>
+            </GeminiCard>
+
+            {/* Zero-Install Bookmarklet for Phones & Locked Browsers */}
+            <GeminiCard subtle className="space-y-2 !p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[14px] font-semibold">
+                  Universal Instant Bookmarklet (Phone & Desktop)
+                </h3>
+                <GeminiPill text="No Extension Install Needed" />
+              </div>
+              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                Drag this button onto your bookmarks bar (or copy & save as a browser bookmark URL on phone) to launch the exact same floating NexusDesk window on any external site.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={bookmarkletHref}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    notifyStatus("Drag this pill to your bookmarks bar, or click Copy Bookmarklet!");
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#111315] text-[#C6F432] dark:bg-white dark:text-[#111315] text-[12px] font-semibold cursor-grab"
+                >
+                  <Puzzle className="w-3.5 h-3.5" />
+                  NexusDesk Floating Widget
+                </a>
+                <OrvionCapsuleButton
+                  label={copiedBookmarklet ? "Copied Bookmarklet!" : "Copy Bookmarklet URL"}
+                  limeFill
+                  leadingIcon={
+                    copiedBookmarklet ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )
+                  }
+                  onClick={() => {
+                    void navigator.clipboard.writeText(bookmarkletHref);
+                    setCopiedBookmarklet(true);
+                    setTimeout(() => setCopiedBookmarklet(false), 1800);
+                    notifyStatus("Copied floating widget bookmarklet URL");
+                  }}
+                />
+              </div>
+            </GeminiCard>
+          </div>
+        )}
+
+        {/* TAB 4: BACKUP & GMAIL */}
+        {activeSettingsTab === "BACKUP_GMAIL" && (
+        <>
         {/* Zero-Database Auto-Save, Full Platform Snapshot & One-Area Restore */}
         <GeminiCard subtle className="space-y-3 !p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -414,46 +1131,67 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
             />
           </div>
           <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-            Every update autosaves automatically on your own device (zero external DB). Save one complete snapshot file before clearing/deleting or switching browsers, then upload that single file here anytime to bring back 100% of your jobs, applied history, developer folders, books, profile, and settings as normal.
+            Every edit autosaves automatically to both browser storage and an offline IndexedDB mirror (zero external DB). Before clearing data or switching devices, download your Snapshot (<code className="font-mono">.json</code>) or Workspace Bundle (<code className="font-mono">.zip</code>). Returning after a reset? Drop all your files—snapshots, ZIPs, PDFs, code files, or images—into this single area to restore and merge everything back to normal.
           </p>
 
-          {/* Single Drag/Click One-Area Restore Upload Box */}
+          {/* Single Drag/Click One-Area Multi-File Restore Upload Box */}
           <div
             onClick={() => fullRestoreRef.current?.click()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
-              const f = e.dataTransfer.files?.[0];
-              if (f) void restoreCompletePlatformFromFile(f);
+              void handleOneAreaRestore(e.dataTransfer.files);
             }}
-            className="rounded-2xl border-2 border-dashed border-[#C6F432]/70 bg-white/70 dark:bg-[#111315]/70 px-4 py-4 text-center cursor-pointer hover:border-[#C6F432] transition-colors"
+            className="rounded-2xl border-2 border-dashed border-[#C6F432]/70 bg-white/70 dark:bg-[#111315]/70 px-4 py-4 text-center cursor-pointer hover:border-[#C6F432] transition-colors space-y-1.5"
           >
             <input
               ref={fullRestoreRef}
               type="file"
-              accept=".json,.pdf,application/json,application/pdf"
+              multiple
+              accept=".json,.zip,.pdf,.txt,.md,.js,.ts,.tsx,.py,.html,.css,.cpp,.java,.kt,.sql,image/*,application/json,application/zip,application/pdf"
               className="hidden"
               onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void restoreCompletePlatformFromFile(file);
+                const picked = Array.from(e.target.files ?? []);
                 e.currentTarget.value = "";
+                if (picked.length > 0) void handleOneAreaRestore(picked);
               }}
             />
-            <UploadCloud className="w-5 h-5 mx-auto mb-1 text-[#111315] dark:text-[#C6F432]" />
+            <UploadCloud className="w-5 h-5 mx-auto text-[#111315] dark:text-[#C6F432]" />
             <p className="text-[12px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
-              One-Area Restore Upload (Full Platform Snapshot `.json` or Vault `.pdf`)
+              {isRestoring
+                ? "Restoring & merging uploaded files..."
+                : "One-Area Universal Restore Upload (Select 1 or Multiple Files)"}
             </p>
             <p className="text-[11px] text-[#757B82] dark:text-[#98A0AA]">
-              Click or drag your saved backup file here — updates and restores all info immediately
+              Supports Full Snapshot (.json), Workspace Bundle (.zip), Study PDFs (.pdf), Code/Notes files, and Images
             </p>
+            {restoreFeedback && (
+              <div className="pt-1 flex justify-center">
+                <GeminiPill
+                  text={restoreFeedback.summary}
+                  tone={restoreFeedback.count > 0 ? "lime" : "danger"}
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2">
             <OrvionCapsuleButton
-              label="Download Full Platform Snapshot (.json)"
+              label="Download Full Snapshot (.json)"
               limeFill
               leadingIcon={<Download className="w-3.5 h-3.5" />}
               onClick={exportCompletePlatformSnapshot}
+            />
+            <OrvionCapsuleButton
+              label="Download Workspace Bundle (.zip)"
+              filledDark
+              leadingIcon={<Archive className="w-3.5 h-3.5" />}
+              onClick={exportCompleteWorkspaceZip}
+            />
+            <OrvionCapsuleButton
+              label="Recover Local Mirror"
+              leadingIcon={<Database className="w-3.5 h-3.5" />}
+              onClick={() => void recoverFromLocalMirror()}
             />
             <input
               ref={importRef}
@@ -483,6 +1221,33 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
             />
           </div>
 
+          <div className="rounded-xl bg-white/70 dark:bg-[#111315]/70 border border-[#E0E3E6] dark:border-[#2B313A] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(settings.backupAutoDownloadEnabled)}
+                onChange={(e) => setBackupAutoDownload(e.target.checked)}
+                className="accent-[#111315] dark:accent-[#C6F432]"
+              />
+              <span>Auto-download weekly .zip backup when &gt;7 days overdue</span>
+            </label>
+            <div className="flex items-center gap-2 text-[#757B82] dark:text-[#98A0AA]">
+              <span>
+                Last Export:{" "}
+                {settings.lastBackupExportedAt
+                  ? new Date(settings.lastBackupExportedAt).toLocaleDateString()
+                  : "Never"}
+              </span>
+              <button
+                type="button"
+                onClick={simulateOverdueBackupPrompt}
+                className="underline hover:text-[#111315] dark:hover:text-[#C6F432] cursor-pointer"
+              >
+                Show Header Prompt
+              </button>
+            </div>
+          </div>
+
           {/* Delete / Reset local platform data (for clean fresh start or testing restore) */}
           <div className="pt-2 border-t border-[#E0E3E6] dark:border-[#2B313A] flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-[#757B82] dark:text-[#98A0AA]">
@@ -509,6 +1274,95 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
               </div>
             )}
           </div>
+        </GeminiCard>
+
+        {/* Local Time-Machine Checkpoints (IndexedDB v2) */}
+        <GeminiCard subtle className="space-y-3 !p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <History className="w-4 h-4 text-[#C6F432]" />
+              <h3 className="text-[14px] font-semibold">
+                Local Time-Machine Checkpoints (Up to 12 Snapshots)
+              </h3>
+            </div>
+            <GeminiPill
+              text={`${timeMachineCheckpoints.length} / 12 stored locally`}
+              tone={timeMachineCheckpoints.length > 0 ? "lime" : "neutral"}
+            />
+          </div>
+          <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+            Save named restore points inside your browser's IndexedDB before big edits or imports. Rolling back automatically captures a safety pre-restore checkpoint first.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={checkpointLabel}
+              onChange={(e) => setCheckpointLabel(e.target.value)}
+              placeholder="Checkpoint label (e.g. Before Stripe Prep Edits)"
+              className="flex-1 rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-1.5 text-[12px]"
+            />
+            <OrvionCapsuleButton
+              label={isSavingCheckpoint ? "Saving..." : "Save Checkpoint"}
+              limeFill
+              disabled={isSavingCheckpoint}
+              leadingIcon={<History className="w-3.5 h-3.5" />}
+              onClick={async () => {
+                setIsSavingCheckpoint(true);
+                try {
+                  await createTimeMachineCheckpoint(checkpointLabel, "MANUAL");
+                  setCheckpointLabel("");
+                } finally {
+                  setIsSavingCheckpoint(false);
+                }
+              }}
+            />
+          </div>
+
+          {timeMachineCheckpoints.length === 0 ? (
+            <p className="text-[11px] text-[#757B82] dark:text-[#98A0AA] italic">
+              No Time-Machine checkpoints saved yet. Create one above to enable instant local rollback.
+            </p>
+          ) : (
+            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              {timeMachineCheckpoints.map((cp) => (
+                <div
+                  key={cp.id}
+                  className="rounded-xl bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[12px] font-semibold text-[#111315] dark:text-[#F3F5F7] truncate">
+                        {cp.label}
+                      </span>
+                      <GeminiPill
+                        text={cp.reason}
+                        tone={cp.reason === "MANUAL" ? "lime" : "neutral"}
+                      />
+                    </div>
+                    <p className="text-[10px] text-[#757B82] dark:text-[#98A0AA]">
+                      {new Date(cp.createdAt).toLocaleString()} • {cp.appliedCount} applied • {cp.flashcardsCount} cards • {cp.pdfsCount} PDFs • {Math.max(1, Math.round(cp.sizeBytes / 1024))} KB
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <OrvionCapsuleButton
+                      label="Restore"
+                      filledDark
+                      leadingIcon={<RotateCcw className="w-3 h-3" />}
+                      onClick={() => void restoreTimeMachineCheckpoint(cp.id)}
+                    />
+                    <button
+                      type="button"
+                      title="Delete checkpoint"
+                      onClick={() => void deleteTimeMachineCheckpointById(cp.id)}
+                      className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center text-[#757B82] hover:text-red-500 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </GeminiCard>
 
         {/* Gmail OAuth */}
@@ -596,7 +1450,33 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
             )}
           </div>
         </GeminiCard>
+        </>
+        )}
+
+        {/* TAB 5: KEYBOARD SHORTCUTS */}
+        {activeSettingsTab === "SHORTCUTS" && <KeyboardShortcutsTab />}
       </div>
+
+      <QrQuickTransferModal
+        open={qrModalState.open}
+        onClose={() => setQrModalState((prev) => ({ ...prev, open: false, scanTarget: null }))}
+        initialMode={qrModalState.mode}
+        initialTab={qrModalState.tab}
+        initialCustomText={qrModalState.customText}
+        onScannedText={
+          qrModalState.scanTarget
+            ? (text) => {
+                if (qrModalState.scanTarget === "OFFER") {
+                  setOfferCodeIn(text);
+                  notifyStatus("Offer code filled from scanned QR!");
+                } else if (qrModalState.scanTarget === "ANSWER") {
+                  setAnswerCodeIn(text);
+                  notifyStatus("Answer code filled from scanned QR!");
+                }
+              }
+            : undefined
+        }
+      />
     </div>
   );
 };

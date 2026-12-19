@@ -26,6 +26,7 @@ import {
   JobListingEntity,
   PlatformCategory,
   PlatformEntity,
+  PrimaryHub,
 } from "../../types/nexus";
 import { useNexus } from "../../context/NexusContext";
 import {
@@ -48,6 +49,7 @@ import { JobAiAutofillModal } from "./JobAiAutofillModal";
 import { CandidateVaultPanel } from "./CandidateVaultPanel";
 import { SocialPublisherPanel } from "./SocialPublisherPanel";
 import { FullAutofillModal } from "./FullAutofillModal";
+import { DailyProductivitySuite } from "./DailyProductivitySuite";
 
 export const MultiPaneHub: React.FC = () => {
   const {
@@ -56,6 +58,8 @@ export const MultiPaneHub: React.FC = () => {
     presets,
     filter,
     browserTabs,
+    appliedRecords,
+    setCurrentHub,
     updateSearchQuery,
     updateCategoryFilter,
     updateMinRating,
@@ -79,7 +83,7 @@ export const MultiPaneHub: React.FC = () => {
     notifyStatus,
   } = useNexus();
 
-  const [subTab, setSubTab] = useState(0); // 0 Panes, 1 Autofill, 2 Pipeline, 3 Social
+  const [subTab, setSubTab] = useState(0); // 0 Panes, 1 Autofill, 2 Pipeline, 3 Social, 4 Today
   const [showSearchInput, setShowSearchInput] = useState(false);
   const [showPresetDrawer, setShowPresetDrawer] = useState(false);
   const [newPresetName, setNewPresetName] = useState("");
@@ -274,7 +278,7 @@ export const MultiPaneHub: React.FC = () => {
       )}
 
       <GeminiSegmentedBar
-        options={["Panes", "Autofill", "Pipeline", "Social"]}
+        options={["Panes", "Autofill", "Pipeline", "Social", "Today"]}
         selectedIndex={subTab}
         onSelect={setSubTab}
       />
@@ -448,15 +452,25 @@ export const MultiPaneHub: React.FC = () => {
                   </div>
                   <GeminiScoreBadge scorePercent={avgMatchScore} />
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
                     { label: "Active Roles", value: String(jobs.length) },
                     { label: "In Pipeline", value: String(activeJobsCount) },
                     { label: "Open Tabs", value: String(browserTabs.length) },
+                    {
+                      label: "Applied Log",
+                      value: String(appliedRecords.length),
+                      onClick: () => setCurrentHub(PrimaryHub.JOB_SCOUT),
+                    },
                   ].map((stat) => (
                     <div
                       key={stat.label}
-                      className="rounded-xl bg-[#F6F7F7] dark:bg-[#1D2126] px-3 py-2"
+                      onClick={stat.onClick}
+                      className={`rounded-xl bg-[#F6F7F7] dark:bg-[#1D2126] px-3 py-2 ${
+                        stat.onClick
+                          ? "cursor-pointer hover:ring-1 hover:ring-[#C6F432] transition-all"
+                          : ""
+                      }`}
                     >
                       <p className="text-[10px] text-[#757B82] dark:text-[#98A0AA]">{stat.label}</p>
                       <p className="text-[15px] font-semibold text-[#111315] dark:text-[#F3F5F7] tabular-nums">
@@ -624,6 +638,8 @@ export const MultiPaneHub: React.FC = () => {
       )}
 
       {subTab === 3 && <SocialPublisherPanel />}
+
+      {subTab === 4 && <DailyProductivitySuite />}
 
       {editingPlatform !== undefined && (
         <PlatformManagerModal

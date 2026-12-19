@@ -15,6 +15,7 @@ import {
   MapPin,
   Phone,
   Plus,
+  QrCode,
   Sparkles,
   Trash2,
   Upload,
@@ -22,6 +23,8 @@ import {
   X,
 } from "lucide-react";
 import { ImportantDocType, ImportantDocumentItem, PrimaryHub } from "../../types/nexus";
+import { QrQuickTransferModal } from "../setup/QrQuickTransferModal";
+import { exportStaticPortfolioHtml } from "../../utils/portfolioHtmlExporter";
 import { formatActiveAiLabel } from "../../utils/aiAndGmail";
 import { useNexus } from "../../context/NexusContext";
 import {
@@ -44,6 +47,7 @@ const DOC_TYPES: ImportantDocType[] = [
 export const ProfileHub: React.FC = () => {
   const {
     profile,
+    proofSnippets,
     settings,
     saveCandidateProfile,
     generateAndSaveProfileSummary,
@@ -56,11 +60,13 @@ export const ProfileHub: React.FC = () => {
     importVaultFile,
     setShowSetupScreen,
     setCurrentHub,
+    openLatexResumeBuilder,
     notifyStatus,
   } = useNexus();
 
   const [isEditing, setIsEditing] = useState(false);
   const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
 
   // Editable Profile fields
   const [fullName, setFullName] = useState(profile.fullName);
@@ -211,13 +217,38 @@ export const ProfileHub: React.FC = () => {
             />
             <OrvionCapsuleButton
               label="Export Profile PDF"
-              limeFill
               leadingIcon={<FileDown className="w-3.5 h-3.5" />}
               onClick={exportVaultAsPdf}
+            />
+            <OrvionCapsuleButton
+              label="LaTeX Resume PDF"
+              limeFill
+              leadingIcon={<Sparkles className="w-3.5 h-3.5" />}
+              onClick={() => openLatexResumeBuilder()}
+            />
+            <OrvionCapsuleButton
+              label="QR vCard"
+              leadingIcon={<QrCode className="w-3.5 h-3.5" />}
+              onClick={() => setShowQrModal(true)}
+            />
+            <OrvionCapsuleButton
+              label="Export Portfolio HTML"
+              filledDark
+              leadingIcon={<Globe className="w-3.5 h-3.5" />}
+              onClick={() => {
+                const fileName = exportStaticPortfolioHtml(profile, proofSnippets);
+                notifyStatus(`Downloaded standalone portfolio (${fileName})`);
+              }}
             />
           </div>
         </div>
       </div>
+
+      <QrQuickTransferModal
+        open={showQrModal}
+        onClose={() => setShowQrModal(false)}
+        initialMode="VCARD"
+      />
 
       {/* FIRST SECTION: AI-Generated Profile Summary + Photo + Identity */}
       <GeminiCard className="space-y-4">

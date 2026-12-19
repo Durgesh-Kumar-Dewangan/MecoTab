@@ -266,18 +266,18 @@ export const PdfReaderScreen: React.FC<{ doc: PdfDocumentEntity }> = ({ doc }) =
       )}
 
       {/* Main Reader / Scratchpad Viewport */}
-      <div className="flex-1 overflow-auto rounded-[24px] bg-[#DCE0E4] dark:bg-[#14171A] border border-[#E0E3E6] dark:border-[#2B313A] p-4 flex justify-center">
+      <div className="flex-1 overflow-auto rounded-[20px] sm:rounded-[24px] bg-[#DCE0E4] dark:bg-[#14171A] border border-[#E0E3E6] dark:border-[#2B313A] p-2 sm:p-4 flex justify-center">
         <div
           style={{
             transform: `scale(${pdfReader.zoomLevel})`,
             transformOrigin: "top center",
           }}
-          className={`flex gap-4 transition-all duration-200 ${
+          className={`flex flex-wrap sm:flex-nowrap justify-center gap-3 sm:gap-4 w-full sm:w-auto transition-all duration-200 ${
             pdfReader.pageCurlEffectEnabled ? "drop-shadow-xl" : ""
           }`}
         >
           {pdfReader.scratchpadTabOpen ? (
-            <div className="relative w-[360px] sm:w-[540px] md:w-[680px] aspect-[1/1.414] bg-white rounded-xl overflow-hidden shadow-md">
+            <div className="relative w-full max-w-[360px] sm:max-w-none sm:w-[540px] md:w-[680px] aspect-[1/1.414] bg-white rounded-xl overflow-hidden shadow-md">
               <InteractiveInkCanvas
                 strokes={activeStrokes}
                 activeTool={pdfReader.activeTool}
@@ -303,7 +303,7 @@ export const PdfReaderScreen: React.FC<{ doc: PdfDocumentEntity }> = ({ doc }) =
                   onClick={() => {
                     if (!isPrimary) setPdfPage(pIdx);
                   }}
-                  className={`relative w-[320px] sm:w-[440px] md:w-[520px] aspect-[1/1.414] bg-white rounded-xl overflow-hidden shadow-md ${
+                  className={`relative w-full max-w-[340px] sm:max-w-none sm:w-[440px] md:w-[520px] aspect-[1/1.414] bg-white rounded-xl overflow-hidden shadow-md ${
                     isPrimary ? "ring-2 ring-[#C6F432]" : "opacity-95"
                   }`}
                 >

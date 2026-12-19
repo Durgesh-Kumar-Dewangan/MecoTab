@@ -43,6 +43,38 @@ export function deleteImportedPdfBytes(key?: string) {
   }
 }
 
+export function exportAllPdfBlobsFromStorage(): Record<string, string> {
+  const blobs: Record<string, string> = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(IMPORTED_PDF_STORAGE_PREFIX)) {
+        const val = localStorage.getItem(k);
+        if (val) blobs[k.slice(IMPORTED_PDF_STORAGE_PREFIX.length)] = val;
+      }
+    }
+  } catch {
+    // Ignore storage iteration error
+  }
+  memoryPdfCache.forEach((val, key) => {
+    if (!blobs[key]) blobs[key] = val;
+  });
+  return blobs;
+}
+
+export function restorePdfBlobsToStorage(pdfBlobs?: Record<string, string>) {
+  if (!pdfBlobs) return;
+  Object.entries(pdfBlobs).forEach(([key, b64]) => {
+    if (!b64) return;
+    memoryPdfCache.set(key, b64);
+    try {
+      localStorage.setItem(`${IMPORTED_PDF_STORAGE_PREFIX}${key}`, b64);
+    } catch {
+      // Keeps working from memoryPdfCache even when localStorage is full
+    }
+  });
+}
+
 export async function readFileAsPdfInfo(file: File): Promise<{
   title: string;
   pageCount: number;

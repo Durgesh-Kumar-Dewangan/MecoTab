@@ -8,31 +8,45 @@ import {
   AppliedResponseStatus,
   AppThemeMode,
   ApplicationStage,
+  BioSignatureItem,
   BrowserBookmark,
   BrowserDownload,
   BrowserHistoryEntry,
   BrowserTab,
   CandidateProfileEntity,
+  CodeSnippetCommand,
   CodingSubcategory,
   CompanyIntelProfile,
   CredentialsAndSettingsState,
   CustomAutofillColumn,
   CustomBookTab,
+  DailyHabitItem,
+  DailyJournalEntry,
+  DailyTaskItem,
+  DeadlineItem,
   DevFolderFile,
   DevFolderTab,
   DiscoveredJobItem,
+  DsaDifficulty,
+  DsaProblemItem,
   EmailType,
+  ExpenseInvoiceItem,
   GmailThreadEntity,
   ImportantDocType,
   ImportantDocumentItem,
   InkPoint,
   InkStroke,
   InkTool,
+  InterviewRoundItem,
   JobListingEntity,
+  JobOfferComparisonItem,
   LanguageBookEntry,
   LanguageFunctionTypeItem,
   LightingConfig,
   MatchAnalysisResult,
+  MeetingActionItem,
+  MeetingNoteItem,
+  MorningRoutineLink,
   NotificationDeliveryMode,
   PaperStyle,
   PdfDocumentEntity,
@@ -45,20 +59,32 @@ import {
   PrimaryHub,
   ProgrammingLanguageEntry,
   ProofSnippetEntity,
+  ReadLaterItem,
+  RecruiterContact,
+  RecurringTaskTemplate,
   ReplySignal,
   SavedVaultImage,
   ScratchpadPageEntity,
+  ScratchpadPinItem,
+  ScratchpadPinTag,
   SocialDraftEntity,
+  StudyFlashcard,
+  StudyFocusSession,
+  TextMacroItem,
+  TimeBlockItem,
   VisibilityStatus,
+  VoicePracticeAttempt,
   WorkspaceFilterState,
   WorkspacePresetEntity,
 } from "../types/nexus";
 import {
+  createSeedFlashcards,
   createSeedPdfData,
   createSeedProgrammingKnowledge,
   createSeedSettings,
   createSeedWorkspaceData,
   DEFAULT_LIGHTING,
+  SAMPLE_PDF_SPECS,
 } from "../data/seedData";
 import {
   analyzeAndSynthesizeJobApplication,
@@ -71,14 +97,47 @@ import {
 } from "../utils/aiAndGmail";
 import {
   deleteImportedPdfBytes,
+  exportAllPdfBlobsFromStorage,
   exportAnnotatedPage,
   readFileAsPdfInfo,
+  restorePdfBlobsToStorage,
 } from "../utils/pdfEngine";
 import {
   exportCandidateVaultToJson,
   exportCandidateVaultToPdf,
   importVaultFromPdfOrJson,
 } from "../utils/vaultPortable";
+import { buildZipBlob, triggerBlobDownload } from "../utils/zipExporter";
+import { extractZipEntries } from "../utils/zipReader";
+import {
+  clearMirrorSnapshotFromIdb,
+  deleteTimeMachineCheckpoint,
+  listTimeMachineCheckpoints,
+  loadMirrorSnapshotFromIdb,
+  loadTimeMachineCheckpointPayload,
+  saveMirrorSnapshotToIdb,
+  saveTimeMachineCheckpoint,
+  TimeMachineCheckpointMeta,
+} from "../utils/localMirrorDb";
+import {
+  buildInterviewCalendarIcs,
+  decryptSnapshotBundle,
+  encryptSnapshotBundle,
+  FsDirectoryHandleLike,
+  getLocalStorageQuotaEstimate,
+  isEncryptedNexusPayload,
+  loadSnapshotFromOpfs,
+  pickSyncDirectory,
+  requestAndTriggerBrowserNotification,
+  saveSnapshotToOpfs,
+  syncWorkspaceToDirectory,
+} from "../utils/localSystemTools";
+import {
+  buildBrowserExtensionZip,
+  buildExtensionSyncBundle,
+  ExtensionBrowserTarget,
+  ExtensionSyncBundle,
+} from "../utils/browserExtensionBuilder";
 
 const STORAGE_KEY = "nexusdesk_v1_state";
 const DOC_BLOB_PREFIX = "nexusdesk_doc_blob_";
@@ -108,6 +167,24 @@ interface PersistedBundle {
   discoveredJobs: DiscoveredJobItem[];
   companyIntels: CompanyIntelProfile[];
   appliedRecords: AppliedJobRecord[];
+  flashcards: StudyFlashcard[];
+  studyFocusSessions: StudyFocusSession[];
+  jobOffers: JobOfferComparisonItem[];
+  dsaProblems: DsaProblemItem[];
+  scratchpadPins: ScratchpadPinItem[];
+  dailyTasks: DailyTaskItem[];
+  dailyHabits: DailyHabitItem[];
+  timeBlocks: TimeBlockItem[];
+  textMacros: TextMacroItem[];
+  dailyJournal: DailyJournalEntry[];
+  morningRoutineLinks: MorningRoutineLink[];
+  recurringTemplates: RecurringTaskTemplate[];
+  meetingNotes: MeetingNoteItem[];
+  bioSignatures: BioSignatureItem[];
+  codeCommands: CodeSnippetCommand[];
+  readLaterItems: ReadLaterItem[];
+  deadlines: DeadlineItem[];
+  expensesInvoices: ExpenseInvoiceItem[];
   lastAutoSavedAt: number;
 }
 
@@ -236,6 +313,18 @@ function loadInitialState(): PersistedBundle {
         notes: "Submitted tailored KMP + Compose architecture cover note.",
         responseStatus: "INTERVIEW",
         responseSnippet: "Interview invite received for Architecture Round",
+        prepSummary: "Focus on offline-first KMP repositories, Room migration safety, and Jetpack Compose state stability.",
+        interviewRounds: [
+          {
+            id: "rnd_seed_1",
+            roundName: "Mobile Architecture & KMP Deep Dive",
+            roundType: "System Design",
+            status: "UPCOMING",
+            scheduledDate: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10),
+            prepNotes: "Review KMP expect/actual boundaries, StateFlow conflation, and idempotency keys.",
+            questionsAsked: "Design offline checkout sync across iOS + Android with zero duplicate charges.",
+          },
+        ],
       },
       {
         id: "app_seed_2",
@@ -257,6 +346,334 @@ function loadInitialState(): PersistedBundle {
         notes: "Applied directly via careers portal.",
         responseStatus: "AUTO_ACK",
         responseSnippet: "Application confirmation tracked",
+        interviewRounds: [],
+      },
+    ],
+    flashcards: createSeedFlashcards(),
+    studyFocusSessions: [],
+    jobOffers: [
+      {
+        id: "offer_seed_1",
+        company: "Stripe",
+        role: "Senior Android & KMP Engineer",
+        location: "Remote / Bengaluru",
+        currency: "USD",
+        baseSalary: 145000,
+        annualBonus: 18000,
+        equityAnnual: 35000,
+        signOnBonus: 15000,
+        remoteSavingsAnnual: 6000,
+        colIndex: 85,
+        taxRatePct: 28,
+        workLifeScore: 8,
+        growthScore: 9,
+        learningScore: 9,
+        notes: "Strong KMP team & global remote flexibility.",
+        createdAt: Date.now() - 86_400_000,
+      },
+      {
+        id: "offer_seed_2",
+        company: "Linear",
+        role: "Product Engineer",
+        location: "Hybrid / San Francisco",
+        currency: "USD",
+        baseSalary: 170000,
+        annualBonus: 15000,
+        equityAnnual: 50000,
+        signOnBonus: 20000,
+        remoteSavingsAnnual: 0,
+        colIndex: 135,
+        taxRatePct: 34,
+        workLifeScore: 9,
+        growthScore: 8,
+        learningScore: 10,
+        notes: "High craft bar & high-equity upside.",
+        createdAt: Date.now() - 43_200_000,
+      },
+    ],
+    dsaProblems: [
+      {
+        id: "dsa_seed_1",
+        title: "LRU Cache",
+        platform: "LeetCode",
+        pattern: "Hash Map + Doubly Linked List",
+        difficulty: "Medium",
+        url: "https://leetcode.com/problems/lru-cache/",
+        timeComplexity: "O(1)",
+        spaceComplexity: "O(capacity)",
+        mistakeNotes: "Use dummy head & tail sentinel nodes to avoid null checks.",
+        confidence: 4,
+        reviewCount: 2,
+        lastReviewedAt: Date.now() - 2 * 86_400_000,
+        nextReviewAt: Date.now() - 3_600_000,
+        createdAt: Date.now() - 7 * 86_400_000,
+      },
+      {
+        id: "dsa_seed_2",
+        title: "Course Schedule II",
+        platform: "LeetCode",
+        pattern: "Graphs / Topological Sort",
+        difficulty: "Medium",
+        url: "https://leetcode.com/problems/course-schedule-ii/",
+        timeComplexity: "O(V + E)",
+        spaceComplexity: "O(V + E)",
+        mistakeNotes: "Check cycle detection: result.length === numCourses.",
+        confidence: 3,
+        reviewCount: 1,
+        lastReviewedAt: Date.now() - 86_400_000,
+        nextReviewAt: Date.now() + 2 * 86_400_000,
+        createdAt: Date.now() - 4 * 86_400_000,
+      },
+    ],
+    scratchpadPins: [
+      {
+        id: "pin_seed_1",
+        content: "Ask interviewers: How does the team measure release reliability & rollbacks on mobile?",
+        tag: "INTERVIEW",
+        pinned: true,
+        createdAt: Date.now() - 3_600_000,
+      },
+    ],
+    dailyTasks: [
+      {
+        id: "tsk_seed_1",
+        title: "Send 2 tailored job applications with Proof Snippets",
+        priority: "TOP3",
+        done: false,
+        dateKey: new Date().toISOString().slice(0, 10),
+        category: "APPLY",
+        createdAt: Date.now() - 3_600_000,
+      },
+      {
+        id: "tsk_seed_2",
+        title: "Solve 2 DSA spaced-repetition problems due today",
+        priority: "TOP3",
+        done: false,
+        dateKey: new Date().toISOString().slice(0, 10),
+        category: "CODE",
+        createdAt: Date.now() - 3_500_000,
+      },
+      {
+        id: "tsk_seed_3",
+        title: "Complete one 25m deep focus study session",
+        priority: "TOP3",
+        done: false,
+        dateKey: new Date().toISOString().slice(0, 10),
+        category: "STUDY",
+        createdAt: Date.now() - 3_400_000,
+      },
+    ],
+    dailyHabits: [
+      { id: "hab_1", name: "Apply to 2+ roles", targetLabel: "Daily", completedDates: [] },
+      { id: "hab_2", name: "Solve 1 DSA problem", targetLabel: "Daily", completedDates: [] },
+      { id: "hab_3", name: "Review SRS flashcards", targetLabel: "10 min", completedDates: [] },
+      { id: "hab_4", name: "Deep work block", targetLabel: "50 min", completedDates: [] },
+      { id: "hab_5", name: "Read Study PDF", targetLabel: "15 pages", completedDates: [] },
+    ],
+    timeBlocks: [
+      {
+        id: "tb_seed_1",
+        dateKey: new Date().toISOString().slice(0, 10),
+        startHour: 9,
+        durationHours: 2,
+        title: "Deep Work: Build & DSA Practice",
+        category: "DEEP_WORK",
+      },
+      {
+        id: "tb_seed_2",
+        dateKey: new Date().toISOString().slice(0, 10),
+        startHour: 11,
+        durationHours: 1,
+        title: "Tailored Applications & Recruiter Follow-ups",
+        category: "APPLY",
+      },
+      {
+        id: "tb_seed_3",
+        dateKey: new Date().toISOString().slice(0, 10),
+        startHour: 15,
+        durationHours: 1.5,
+        title: "System Design PDF & Flashcards",
+        category: "STUDY",
+      },
+    ],
+    textMacros: [
+      {
+        id: "mac_1",
+        trigger: "/intro",
+        title: "Short Bio Intro",
+        body: "Hi! I'm an engineer focused on building fast, reliable mobile and full-stack web products. Happy to share my portfolio or jump on a quick chat anytime.",
+        category: "LINKEDIN",
+        useCount: 0,
+      },
+      {
+        id: "mac_2",
+        trigger: "/avail",
+        title: "Interview Availability",
+        body: "I'm flexible for a call tomorrow between 10:00 AM–1:00 PM or 3:00 PM–5:30 PM local time. Please let me know which slot works best for you!",
+        category: "EMAIL",
+        useCount: 0,
+      },
+      {
+        id: "mac_3",
+        trigger: "/thanks",
+        title: "Quick Thank-You Reply",
+        body: "Thank you so much for the update and for taking the time to review my profile. Looking forward to the next steps!",
+        category: "EMAIL",
+        useCount: 0,
+      },
+    ],
+    dailyJournal: [],
+    morningRoutineLinks: [
+      { id: "mr_1", label: "LinkedIn Jobs", url: "https://www.linkedin.com/jobs" },
+      { id: "mr_2", label: "Wellfound", url: "https://wellfound.com/jobs" },
+      { id: "mr_3", label: "LeetCode", url: "https://leetcode.com/problemset/" },
+      { id: "mr_4", label: "GitHub", url: "https://github.com" },
+    ],
+    recurringTemplates: [
+      {
+        id: "rec_1",
+        title: "Review pending applications & send overdue CRM follow-ups",
+        cadence: "WEEKLY_MON",
+        category: "APPLY",
+        priority: "TOP3",
+      },
+      {
+        id: "rec_2",
+        title: "Export weekly NexusDesk backup (.zip)",
+        cadence: "WEEKLY_FRI",
+        category: "ADMIN",
+        priority: "NORMAL",
+      },
+      {
+        id: "rec_3",
+        title: "Update proof snippets & monthly metrics",
+        cadence: "MONTHLY_1",
+        category: "ADMIN",
+        priority: "NORMAL",
+      },
+    ],
+    meetingNotes: [
+      {
+        id: "mtg_seed_1",
+        templateType: "RECRUITER",
+        title: "Intro Screen — Hiring Team",
+        dateKey: new Date().toISOString().slice(0, 10),
+        attendees: "Recruiter",
+        notes: "Timeline: 3 rounds total (OA → Tech → HM). Focus on shipped mobile/web impact.",
+        actionItems: [
+          { id: "ai_1", text: "Send thank-you note & portfolio link", done: false },
+          { id: "ai_2", text: "Review system design caching notes", done: false },
+        ],
+        createdAt: Date.now() - 86_400_000,
+      },
+    ],
+    bioSignatures: [
+      {
+        id: "bio_job",
+        persona: "JOB_SEEKER",
+        label: "Job Seeker",
+        shortBio: "Full-stack & mobile engineer shipping fast, reliable products.",
+        longBio: "Engineer focused on TypeScript, React, Kotlin/Android, and offline-first architectures. Passionate about crisp UX, measurable performance wins, and high-trust engineering teams.",
+        emailSignature: "Best regards,\nCandidate\nOpen to Software Engineering roles",
+      },
+      {
+        id: "bio_free",
+        persona: "FREELANCER",
+        label: "Freelancer",
+        shortBio: "Independent product engineer helping startups ship MVPs fast.",
+        longBio: "I partner with founders and product teams to design, build, and launch production web and mobile apps with clean architecture and predictable delivery.",
+        emailSignature: "Best,\nIndependent Product Engineer\nAvailable for select projects",
+      },
+      {
+        id: "bio_oss",
+        persona: "OPEN_SOURCE",
+        label: "Open-Source",
+        shortBio: "Open-source contributor passionate about dev tools & local-first apps.",
+        longBio: "Building local-first web utilities, developer workflows, and accessible UI primitives with zero vendor lock-in.",
+        emailSignature: "Cheers,\nOpen-Source Maintainer",
+      },
+      {
+        id: "bio_acad",
+        persona: "ACADEMIC",
+        label: "Academic",
+        shortBio: "CS researcher & engineer exploring distributed systems and HCI.",
+        longBio: "Focused on human-computer interaction, offline-first synchronization, and scalable software engineering education.",
+        emailSignature: "Sincerely,\nComputer Science Scholar",
+      },
+    ],
+    codeCommands: [
+      {
+        id: "cmd_1",
+        title: "Git Interactive Rebase Last N",
+        category: "GIT",
+        command: "git rebase -i HEAD~{{count}}",
+        tagsCsv: "git,cleanup",
+        description: "Squash or reorder the last N commits cleanly",
+      },
+      {
+        id: "cmd_2",
+        title: "Git New Feature Branch",
+        category: "GIT",
+        command: "git checkout -b feat/{{branch}}",
+        tagsCsv: "git,branch",
+        description: "Create and switch to a new feature branch",
+      },
+      {
+        id: "cmd_3",
+        title: "Docker Compose Rebuild Detached",
+        category: "DOCKER",
+        command: "docker compose up -d --build {{service}}",
+        tagsCsv: "docker,deploy",
+        description: "Rebuild and restart a single compose service",
+      },
+      {
+        id: "cmd_4",
+        title: "FFmpeg Compress Video (MP4)",
+        category: "FFMPEG",
+        command: "ffmpeg -i {{input}} -vcodec libx264 -crf 28 {{output}}.mp4",
+        tagsCsv: "video,media",
+        description: "Shrink demo recordings for portfolios & READMEs",
+      },
+      {
+        id: "cmd_5",
+        title: "SQL Top N Duplicates Check",
+        category: "SQL",
+        command: "SELECT {{col}}, COUNT(*) FROM {{table}} GROUP BY {{col}} HAVING COUNT(*) > 1;",
+        tagsCsv: "sql,debug",
+        description: "Find duplicate column values in any table",
+      },
+    ],
+    readLaterItems: [
+      {
+        id: "rl_1",
+        title: "Local-First Software: You Own Your Data",
+        url: "https://www.inkandswitch.com/local-first/",
+        estMinutes: 18,
+        tagsCsv: "architecture,offline",
+        status: "TO_READ",
+        addedAt: Date.now() - 86_400_000,
+      },
+    ],
+    deadlines: [
+      {
+        id: "dl_1",
+        title: "Renew Cloud / Dev Certs Check",
+        category: "CERT",
+        dueDate: new Date(Date.now() + 12 * 86_400_000).toISOString().slice(0, 10),
+        notes: "Verify expiration dates and backup PDF certificates.",
+      },
+    ],
+    expensesInvoices: [
+      {
+        id: "exp_1",
+        kind: "EXPENSE",
+        title: "Domain Renewal",
+        clientOrVendor: "Registrar",
+        amount: 12,
+        currency: "USD",
+        date: new Date().toISOString().slice(0, 10),
+        category: "Tools",
+        status: "RECURRING",
       },
     ],
     lastAutoSavedAt: Date.now(),
@@ -289,6 +706,24 @@ function loadInitialState(): PersistedBundle {
       discoveredJobs: parsed.discoveredJobs ?? defaults.discoveredJobs,
       companyIntels: parsed.companyIntels ?? defaults.companyIntels,
       appliedRecords: parsed.appliedRecords ?? defaults.appliedRecords,
+      flashcards: parsed.flashcards?.length ? parsed.flashcards : defaults.flashcards,
+      studyFocusSessions: parsed.studyFocusSessions ?? defaults.studyFocusSessions,
+      jobOffers: parsed.jobOffers ?? defaults.jobOffers,
+      dsaProblems: parsed.dsaProblems ?? defaults.dsaProblems,
+      scratchpadPins: parsed.scratchpadPins ?? defaults.scratchpadPins,
+      dailyTasks: parsed.dailyTasks ?? defaults.dailyTasks,
+      dailyHabits: parsed.dailyHabits ?? defaults.dailyHabits,
+      timeBlocks: parsed.timeBlocks ?? defaults.timeBlocks,
+      textMacros: parsed.textMacros ?? defaults.textMacros,
+      dailyJournal: parsed.dailyJournal ?? defaults.dailyJournal,
+      morningRoutineLinks: parsed.morningRoutineLinks ?? defaults.morningRoutineLinks,
+      recurringTemplates: parsed.recurringTemplates ?? defaults.recurringTemplates,
+      meetingNotes: parsed.meetingNotes ?? defaults.meetingNotes,
+      bioSignatures: parsed.bioSignatures?.length ? parsed.bioSignatures : defaults.bioSignatures,
+      codeCommands: parsed.codeCommands ?? defaults.codeCommands,
+      readLaterItems: parsed.readLaterItems ?? defaults.readLaterItems,
+      deadlines: parsed.deadlines ?? defaults.deadlines,
+      expensesInvoices: parsed.expensesInvoices ?? defaults.expensesInvoices,
       lastAutoSavedAt: parsed.lastAutoSavedAt ?? Date.now(),
     };
   } catch {
@@ -605,11 +1040,24 @@ interface NexusContextValue {
     error?: string;
   }>;
 
-  // Job Scout, Company Intel, Applied Records & Full System Backup/Restore
+  // Job Scout, Company Intel, Applied Records, Interview Prep, Flashcards, LaTeX & Backup
   discoveredJobs: DiscoveredJobItem[];
   companyIntels: CompanyIntelProfile[];
   appliedRecords: AppliedJobRecord[];
+  flashcards: StudyFlashcard[];
   lastAutoSavedAt: number;
+  latexBuilderTarget: {
+    open: boolean;
+    targetRole?: string;
+    targetCompany?: string;
+    jobDescription?: string;
+  };
+  openLatexResumeBuilder: (opts?: {
+    targetRole?: string;
+    targetCompany?: string;
+    jobDescription?: string;
+  }) => void;
+  closeLatexResumeBuilder: () => void;
   discoverLiveJobs: (params: {
     keyword: string;
     roleType: string;
@@ -628,13 +1076,175 @@ interface NexusContextValue {
     snippet?: string
   ) => void;
   deleteAppliedRecord: (recordId: string) => void;
+  addInterviewRound: (
+    recordId: string,
+    round: Omit<InterviewRoundItem, "id">
+  ) => void;
+  updateInterviewRound: (
+    recordId: string,
+    roundId: string,
+    updates: Partial<InterviewRoundItem>
+  ) => void;
+  deleteInterviewRound: (recordId: string, roundId: string) => void;
+  updateAppliedPrepSummary: (recordId: string, prepSummary: string) => void;
+  generateFlashcardsFromPdfNotes: () => number;
+  generateInterviewFlashcardsForRecord: (recordId: string) => Promise<number>;
+  addCustomFlashcard: (payload: {
+    front: string;
+    back: string;
+    sourceLabel?: string;
+    tagsCsv?: string;
+    sourceType?: StudyFlashcard["sourceType"];
+  }) => void;
+  reviewFlashcard: (cardId: string, rating: 1 | 2 | 3 | 4) => void;
+  deleteFlashcard: (cardId: string) => void;
   checkAndNotifyGmailResponses: (
     optionalRecruiterReplyText?: string,
     optionalCompanyHint?: string
   ) => Promise<{ updatedCount: number; summary: string }>;
   exportCompletePlatformSnapshot: () => string;
+  exportCompleteWorkspaceZip: () => string;
+  dismissBackupPrompt: () => void;
+  setBackupAutoDownload: (enabled: boolean) => void;
+  simulateOverdueBackupPrompt: () => void;
   restoreCompletePlatformFromFile: (file: File) => Promise<void>;
+  restoreMultipleFilesInOneArea: (files: FileList | File[]) => Promise<{
+    restoredCount: number;
+    summary: string;
+  }>;
+  recoverFromLocalMirror: () => Promise<boolean>;
   resetPlatformLocalData: () => void;
+
+  // Floating Extension Dock & Browser Extensions
+  setExtensionDockVisible: (visible: boolean) => void;
+  setExtensionDockMinimized: (minimized: boolean) => void;
+  getExtensionSyncBundle: () => ExtensionSyncBundle;
+  downloadBrowserExtensionPack: (target: ExtensionBrowserTarget) => string;
+
+  // Local-System Features (No Cloud DB)
+  folderSyncName: string | null;
+  folderAutoSyncEnabled: boolean;
+  lastFolderSyncAt: number;
+  setFolderAutoSyncEnabled: (enabled: boolean) => void;
+  connectOsSyncFolder: () => Promise<{ ok: boolean; message: string }>;
+  syncNowToOsFolder: () => Promise<{ ok: boolean; message: string }>;
+  localQuota: { usageMb: number; quotaMb: number };
+  refreshLocalQuota: () => Promise<void>;
+  syncSnapshotToOpfs: () => Promise<{ ok: boolean; message: string }>;
+  restoreSnapshotFromOpfs: () => Promise<boolean>;
+  exportEncryptedBackup: (passphrase: string) => Promise<string>;
+  importEncryptedBackupText: (encryptedText: string, passphrase: string) => Promise<boolean>;
+  exportInterviewsCalendarIcs: () => { fileName: string; count: number };
+  triggerInterviewLocalNotification: () => Promise<void>;
+  getRawSnapshotJsonText: () => string;
+  mergeSyncedSnapshotJson: (rawJson: string) => Promise<boolean>;
+
+  // Local Time-Machine Checkpoints, Recruiter CRM, Voice Interviewer & Study Focus
+  timeMachineCheckpoints: TimeMachineCheckpointMeta[];
+  refreshTimeMachineCheckpoints: () => Promise<void>;
+  createTimeMachineCheckpoint: (
+    label?: string,
+    reason?: TimeMachineCheckpointMeta["reason"]
+  ) => Promise<TimeMachineCheckpointMeta | null>;
+  restoreTimeMachineCheckpoint: (id: string) => Promise<boolean>;
+  deleteTimeMachineCheckpointById: (id: string) => Promise<void>;
+  updateAppliedRecruiterContact: (recordId: string, contact: RecruiterContact) => void;
+  markAppliedFollowUpSent: (recordId: string) => void;
+  addVoicePracticeAttempt: (recordId: string, attempt: VoicePracticeAttempt) => void;
+  deleteVoicePracticeAttempt: (recordId: string, attemptId: string) => void;
+  studyFocusSessions: StudyFocusSession[];
+  addStudyFocusSession: (payload: {
+    targetType: StudyFocusSession["targetType"];
+    targetLabel: string;
+    minutes: number;
+  }) => void;
+
+  // Overdue CRM summary, Command Palette, Scratchpad Pinboard, Offers, DSA Tracker & Shortcuts
+  overdueFollowUpCount: number;
+  isCommandPaletteOpen: boolean;
+  setIsCommandPaletteOpen: (open: boolean) => void;
+  isQuickCaptureOpen: boolean;
+  setIsQuickCaptureOpen: (open: boolean) => void;
+  jobOffers: JobOfferComparisonItem[];
+  upsertJobOffer: (offer: Omit<JobOfferComparisonItem, "id" | "createdAt"> & { id?: string }) => void;
+  deleteJobOffer: (id: string) => void;
+  dsaProblems: DsaProblemItem[];
+  addDsaProblem: (payload: {
+    title: string;
+    platform: string;
+    pattern: string;
+    difficulty: DsaDifficulty;
+    url?: string;
+    timeComplexity?: string;
+    spaceComplexity?: string;
+    mistakeNotes?: string;
+    confidence: 1 | 2 | 3 | 4 | 5;
+  }) => void;
+  reviewDsaProblem: (id: string, rating: 1 | 2 | 3 | 4) => void;
+  deleteDsaProblem: (id: string) => void;
+  scratchpadPins: ScratchpadPinItem[];
+  addScratchpadPin: (content: string, tag?: ScratchpadPinTag) => void;
+  toggleScratchpadPin: (id: string) => void;
+  deleteScratchpadPin: (id: string) => void;
+  promotePinToFlashcard: (pin: ScratchpadPinItem) => void;
+  promotePinToProofSnippet: (pin: ScratchpadPinItem) => void;
+  updateKeyboardShortcut: (actionId: string, combo: string) => void;
+  resetKeyboardShortcuts: () => void;
+  setKeyboardShortcutsEnabled: (enabled: boolean) => void;
+
+  // Daily Productivity Suite
+  dailyTasks: DailyTaskItem[];
+  addDailyTask: (title: string, priority: DailyTaskItem["priority"], category: DailyTaskItem["category"]) => void;
+  toggleDailyTask: (id: string) => void;
+  deleteDailyTask: (id: string) => void;
+  rolloverPendingTasksToToday: () => number;
+  dailyHabits: DailyHabitItem[];
+  addDailyHabit: (name: string, targetLabel?: string) => void;
+  toggleHabitForDate: (habitId: string, dateKey: string) => void;
+  deleteDailyHabit: (habitId: string) => void;
+  timeBlocks: TimeBlockItem[];
+  addTimeBlock: (block: Omit<TimeBlockItem, "id">) => void;
+  deleteTimeBlock: (id: string) => void;
+  textMacros: TextMacroItem[];
+  addTextMacro: (payload: Omit<TextMacroItem, "id" | "useCount">) => void;
+  incrementMacroUse: (id: string) => void;
+  deleteTextMacro: (id: string) => void;
+  dailyJournal: DailyJournalEntry[];
+  saveDailyJournalEntry: (entry: Omit<DailyJournalEntry, "updatedAt">) => void;
+  morningRoutineLinks: MorningRoutineLink[];
+  addMorningRoutineLink: (label: string, url: string) => void;
+  deleteMorningRoutineLink: (id: string) => void;
+  launchMorningRoutine: () => void;
+
+  // Extended 16 Local-First Productivity Tools
+  isZenMode: boolean;
+  setIsZenMode: (open: boolean) => void;
+  moveTaskKanban: (id: string, status: NonNullable<DailyTaskItem["kanbanStatus"]>) => void;
+  recurringTemplates: RecurringTaskTemplate[];
+  addRecurringTemplate: (tpl: Omit<RecurringTaskTemplate, "id">) => void;
+  deleteRecurringTemplate: (id: string) => void;
+  runRecurringTemplatesNow: () => number;
+  meetingNotes: MeetingNoteItem[];
+  addMeetingNote: (note: Omit<MeetingNoteItem, "id" | "createdAt">) => void;
+  updateMeetingNote: (id: string, updates: Partial<MeetingNoteItem>) => void;
+  deleteMeetingNote: (id: string) => void;
+  convertActionItemToTask: (meetingId: string, actionId: string) => void;
+  bioSignatures: BioSignatureItem[];
+  upsertBioSignature: (item: BioSignatureItem) => void;
+  codeCommands: CodeSnippetCommand[];
+  addCodeCommand: (cmd: Omit<CodeSnippetCommand, "id">) => void;
+  deleteCodeCommand: (id: string) => void;
+  readLaterItems: ReadLaterItem[];
+  addReadLaterItem: (item: Omit<ReadLaterItem, "id" | "addedAt">) => void;
+  updateReadLaterStatus: (id: string, status: ReadLaterItem["status"]) => void;
+  deleteReadLaterItem: (id: string) => void;
+  deadlines: DeadlineItem[];
+  addDeadlineItem: (item: Omit<DeadlineItem, "id">) => void;
+  deleteDeadlineItem: (id: string) => void;
+  expensesInvoices: ExpenseInvoiceItem[];
+  addExpenseInvoice: (item: Omit<ExpenseInvoiceItem, "id">) => void;
+  toggleExpenseInvoiceStatus: (id: string) => void;
+  deleteExpenseInvoice: (id: string) => void;
 
   // Toasts
   toasts: ToastNotice[];
@@ -651,6 +1261,44 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [currentHub, setCurrentHub] = useState<PrimaryHub>(PrimaryHub.WORKSPACE);
   const [showSetupScreen, setShowSetupScreen] = useState(false);
   const [showAnalysisModal, setShowAnalysisModal] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
+  const [isZenMode, setIsZenMode] = useState(false);
+  const [latexBuilderTarget, setLatexBuilderTarget] = useState<{
+    open: boolean;
+    targetRole?: string;
+    targetCompany?: string;
+    jobDescription?: string;
+  }>({ open: false });
+
+  const openLatexResumeBuilder = useCallback(
+    (opts?: { targetRole?: string; targetCompany?: string; jobDescription?: string }) => {
+      setLatexBuilderTarget({ open: true, ...(opts ?? {}) });
+    },
+    []
+  );
+
+  const closeLatexResumeBuilder = useCallback(() => {
+    setLatexBuilderTarget((prev) => ({ ...prev, open: false }));
+  }, []);
+
+  // Local-System OS Folder & OPFS Quota state
+  const folderHandleRef = useRef<FsDirectoryHandleLike | null>(null);
+  const [folderSyncName, setFolderSyncName] = useState<string | null>(null);
+  const [folderAutoSyncEnabled, setFolderAutoSyncEnabledState] = useState<boolean>(true);
+  const [lastFolderSyncAt, setLastFolderSyncAt] = useState<number>(0);
+  const [localQuota, setLocalQuota] = useState<{ usageMb: number; quotaMb: number }>({
+    usageMb: 0,
+    quotaMb: 0,
+  });
+  const [timeMachineCheckpoints, setTimeMachineCheckpoints] = useState<
+    TimeMachineCheckpointMeta[]
+  >([]);
+
+  useEffect(() => {
+    void getLocalStorageQuotaEstimate().then(setLocalQuota);
+    void listTimeMachineCheckpoints().then(setTimeMachineCheckpoints);
+  }, []);
 
   const [filter, setFilter] = useState<WorkspaceFilterState>({
     searchQuery: "",
@@ -716,17 +1364,86 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }, 3600);
   }, []);
 
-  // Persist to localStorage (skipping incognito browser tabs)
+  // Persist to localStorage + IndexedDB Mirror (skipping incognito browser tabs)
+  const skipNextMirrorRef = useRef(false);
   useEffect(() => {
+    const sanitized: PersistedBundle = {
+      ...store,
+      browserTabs: store.browserTabs.filter((t) => !t.isIncognito),
+      lastAutoSavedAt: Date.now(),
+    };
     try {
-      const sanitized: PersistedBundle = {
-        ...store,
-        browserTabs: store.browserTabs.filter((t) => !t.isIncognito),
-        lastAutoSavedAt: Date.now(),
-      };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
     } catch {
-      // Ignore quota exceeded errors cleanly
+      // Ignore quota exceeded errors cleanly; IndexedDB mirror catches large states
+    }
+
+    if (skipNextMirrorRef.current) {
+      skipNextMirrorRef.current = false;
+      return;
+    }
+
+    const docBlobs: Record<string, string> = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(DOC_BLOB_PREFIX)) {
+          const val = localStorage.getItem(key);
+          if (val) docBlobs[key] = val;
+        }
+      }
+    } catch {
+      // Fallback
+    }
+    memoryDocBlobCache.forEach((v, k) => {
+      if (!docBlobs[k]) docBlobs[k] = v;
+    });
+
+    void saveMirrorSnapshotToIdb({
+      kind: "nexusdesk-full-snapshot-v1",
+      exportedAt: new Date().toISOString(),
+      state: sanitized,
+      docBlobs,
+      pdfBlobs: exportAllPdfBlobsFromStorage(),
+    });
+
+    // Automatic once-per-day Time-Machine checkpoint on active edits
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const autoCpKey = "nexusdesk_last_auto_checkpoint_day";
+    let lastDay = "";
+    try {
+      lastDay = localStorage.getItem(autoCpKey) || "";
+    } catch {
+      lastDay = todayKey;
+    }
+    if (lastDay !== todayKey) {
+      try {
+        localStorage.setItem(autoCpKey, todayKey);
+      } catch {
+        // Ignore storage errors
+      }
+      void saveTimeMachineCheckpoint(
+        {
+          label: `Daily Auto-Checkpoint (${todayKey})`,
+          reason: "AUTO",
+          appliedCount: sanitized.appliedRecords.length,
+          flashcardsCount: sanitized.flashcards.length,
+          pdfsCount: sanitized.pdfDocuments.length,
+          devFoldersCount: sanitized.devFolders.length,
+          profileName: sanitized.profile.fullName || "Candidate",
+        },
+        {
+          kind: "nexusdesk-full-snapshot-v1",
+          exportedAt: new Date().toISOString(),
+          state: sanitized,
+          docBlobs,
+          pdfBlobs: exportAllPdfBlobsFromStorage(),
+        }
+      ).then((created) => {
+        if (created) {
+          void listTimeMachineCheckpoints().then(setTimeMachineCheckpoints);
+        }
+      });
     }
   }, [store]);
 
@@ -3640,8 +4357,8 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       [notifyStatus, store]
     );
 
-  // Full Platform Snapshot Export / One-Area Restore / Reset
-  const exportCompletePlatformSnapshot = useCallback((): string => {
+  // Full Platform Snapshot Export / Complete Workspace ZIP / Multi-File One-Area Restore / Reset
+  const buildSnapshotPayload = useCallback(() => {
     const docBlobs: Record<string, string> = {};
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -3658,7 +4375,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!docBlobs[key]) docBlobs[key] = val;
     });
 
-    const snapshot = {
+    return {
       kind: "nexusdesk-full-snapshot-v1",
       exportedAt: new Date().toISOString(),
       state: {
@@ -3666,55 +4383,517 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         browserTabs: store.browserTabs.filter((t) => !t.isIncognito),
       },
       docBlobs,
+      pdfBlobs: exportAllPdfBlobsFromStorage(),
     };
+  }, [store]);
 
+  const applyParsedFullSnapshot = useCallback(
+    (parsed: {
+      kind?: string;
+      state?: Partial<PersistedBundle>;
+      docBlobs?: Record<string, string>;
+      pdfBlobs?: Record<string, string>;
+    }): boolean => {
+      if (parsed?.kind !== "nexusdesk-full-snapshot-v1" || !parsed.state) {
+        return false;
+      }
+      if (parsed.docBlobs) {
+        Object.entries(parsed.docBlobs).forEach(([k, v]) => {
+          memoryDocBlobCache.set(k, v);
+          try {
+            localStorage.setItem(k, v);
+          } catch {
+            // Ignore storage quota if oversized
+          }
+        });
+      }
+      if (parsed.pdfBlobs) {
+        restorePdfBlobsToStorage(parsed.pdfBlobs);
+      }
+      const base = loadInitialState();
+      const restored: PersistedBundle = {
+        ...base,
+        ...parsed.state,
+        settings: { ...base.settings, ...(parsed.state.settings ?? {}) },
+        profile: { ...base.profile, ...(parsed.state.profile ?? {}) },
+        studyFocusSessions: parsed.state.studyFocusSessions ?? [],
+        jobOffers: parsed.state.jobOffers ?? base.jobOffers,
+        dsaProblems: parsed.state.dsaProblems ?? base.dsaProblems,
+        scratchpadPins: parsed.state.scratchpadPins ?? base.scratchpadPins,
+        dailyTasks: parsed.state.dailyTasks ?? base.dailyTasks,
+        dailyHabits: parsed.state.dailyHabits ?? base.dailyHabits,
+        timeBlocks: parsed.state.timeBlocks ?? base.timeBlocks,
+        textMacros: parsed.state.textMacros ?? base.textMacros,
+        dailyJournal: parsed.state.dailyJournal ?? base.dailyJournal,
+        morningRoutineLinks: parsed.state.morningRoutineLinks ?? base.morningRoutineLinks,
+        recurringTemplates: parsed.state.recurringTemplates ?? base.recurringTemplates,
+        meetingNotes: parsed.state.meetingNotes ?? base.meetingNotes,
+        bioSignatures: parsed.state.bioSignatures ?? base.bioSignatures,
+        codeCommands: parsed.state.codeCommands ?? base.codeCommands,
+        readLaterItems: parsed.state.readLaterItems ?? base.readLaterItems,
+        deadlines: parsed.state.deadlines ?? base.deadlines,
+        expensesInvoices: parsed.state.expensesInvoices ?? base.expensesInvoices,
+        lastAutoSavedAt: Date.now(),
+      };
+      setStore(restored);
+      return true;
+    },
+    []
+  );
+
+  const exportCompletePlatformSnapshot = useCallback((): string => {
+    const snapshot = buildSnapshotPayload();
     const json = JSON.stringify(snapshot, null, 2);
     const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
     const fileName = `nexusdesk_full_snapshot_${new Date().toISOString().slice(0, 10)}.json`;
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1200);
+    triggerBlobDownload(blob, fileName);
+    setStore((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        lastBackupExportedAt: Date.now(),
+        backupPromptDismissedAt: 0,
+      },
+    }));
     notifyStatus(`Saved complete local platform snapshot (${fileName})`);
     return fileName;
-  }, [notifyStatus, store]);
+  }, [buildSnapshotPayload, notifyStatus]);
+
+  const exportCompleteWorkspaceZip = useCallback((): string => {
+    const snapshot = buildSnapshotPayload();
+    const entries: Array<{ name: string; data: string | Uint8Array }> = [
+      {
+        name: "nexusdesk_full_snapshot.json",
+        data: JSON.stringify(snapshot, null, 2),
+      },
+      {
+        name: "applied_jobs_ledger.json",
+        data: JSON.stringify(store.appliedRecords, null, 2),
+      },
+      {
+        name: "applied_jobs_ledger.csv",
+        data: [
+          "Date,Month,Title,Company,Platform,Compensation,Pay,Role,Genuineness,Status,URL",
+          ...store.appliedRecords.map((r) =>
+            [
+              r.dateLabel,
+              r.monthKey,
+              `"${r.title.replace(/"/g, '""')}"`,
+              `"${r.company.replace(/"/g, '""')}"`,
+              `"${r.platformName.replace(/"/g, '""')}"`,
+              r.compensationType,
+              `"${r.stipendOrSalary.replace(/"/g, '""')}"`,
+              `"${r.roleType.replace(/"/g, '""')}"`,
+              `${r.genuinenessScore}%`,
+              r.responseStatus,
+              r.applyUrl,
+            ].join(",")
+          ),
+        ].join("\n"),
+      },
+    ];
+
+    store.devFolders.forEach((folder) => {
+      const safeDir = folder.name.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase() || folder.id;
+      folder.files.forEach((file) => {
+        entries.push({
+          name: `developer_folders/${safeDir}/${file.name}`,
+          data: file.content,
+        });
+      });
+    });
+
+    const blob = buildZipBlob(entries);
+    const zipName = `nexusdesk_workspace_bundle_${new Date().toISOString().slice(0, 10)}.zip`;
+    triggerBlobDownload(blob, zipName);
+    setStore((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        lastBackupExportedAt: Date.now(),
+        backupPromptDismissedAt: 0,
+      },
+    }));
+    notifyStatus(`Exported complete workspace bundle (${zipName})`);
+    return zipName;
+  }, [buildSnapshotPayload, notifyStatus, store.appliedRecords, store.devFolders]);
+
+  const dismissBackupPrompt = useCallback(() => {
+    setStore((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        backupPromptDismissedAt: Date.now(),
+      },
+    }));
+  }, []);
+
+  const setBackupAutoDownload = useCallback(
+    (enabled: boolean) => {
+      setStore((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          backupAutoDownloadEnabled: enabled,
+        },
+      }));
+      notifyStatus(
+        enabled
+          ? "Weekly Auto-Download Backup enabled (triggers after 7 days)"
+          : "Weekly Auto-Download Backup paused (reminder banner remains)"
+      );
+    },
+    [notifyStatus]
+  );
+
+  const simulateOverdueBackupPrompt = useCallback(() => {
+    setStore((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        lastBackupExportedAt: Date.now() - 8 * 86_400_000,
+        backupPromptDismissedAt: 0,
+      },
+    }));
+    notifyStatus("Weekly Backup Reminder active in top header");
+  }, [notifyStatus]);
+
+  const autoDownloadTriggeredRef = useRef(false);
+  useEffect(() => {
+    if (autoDownloadTriggeredRef.current) return;
+    if (!store.settings.backupAutoDownloadEnabled) return;
+    const lastExp = store.settings.lastBackupExportedAt ?? 0;
+    if (Date.now() - lastExp > 7 * 86_400_000) {
+      autoDownloadTriggeredRef.current = true;
+      exportCompleteWorkspaceZip();
+    }
+  }, [
+    exportCompleteWorkspaceZip,
+    store.settings.backupAutoDownloadEnabled,
+    store.settings.lastBackupExportedAt,
+  ]);
+
+  // Interview Rounds per Applied Job
+  const addInterviewRound = useCallback(
+    (recordId: string, round: Omit<InterviewRoundItem, "id">) => {
+      const newRound: InterviewRoundItem = {
+        ...round,
+        id: `rnd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      };
+      setStore((prev) => ({
+        ...prev,
+        appliedRecords: prev.appliedRecords.map((rec) =>
+          rec.id === recordId
+            ? { ...rec, interviewRounds: [newRound, ...(rec.interviewRounds ?? [])] }
+            : rec
+        ),
+      }));
+      notifyStatus(`Added "${round.roundName}" interview round`);
+    },
+    [notifyStatus]
+  );
+
+  const updateInterviewRound = useCallback(
+    (recordId: string, roundId: string, updates: Partial<InterviewRoundItem>) => {
+      setStore((prev) => ({
+        ...prev,
+        appliedRecords: prev.appliedRecords.map((rec) =>
+          rec.id === recordId
+            ? {
+                ...rec,
+                interviewRounds: (rec.interviewRounds ?? []).map((r) =>
+                  r.id === roundId ? { ...r, ...updates } : r
+                ),
+              }
+            : rec
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteInterviewRound = useCallback((recordId: string, roundId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      appliedRecords: prev.appliedRecords.map((rec) =>
+        rec.id === recordId
+          ? {
+              ...rec,
+              interviewRounds: (rec.interviewRounds ?? []).filter((r) => r.id !== roundId),
+            }
+          : rec
+      ),
+    }));
+  }, []);
+
+  const updateAppliedPrepSummary = useCallback((recordId: string, prepSummary: string) => {
+    setStore((prev) => ({
+      ...prev,
+      appliedRecords: prev.appliedRecords.map((rec) =>
+        rec.id === recordId ? { ...rec, prepSummary } : rec
+      ),
+    }));
+  }, []);
+
+  // Spaced-Repetition Flashcards (Generated from PDF bookmarks/notes & Interview Prep)
+  const generateFlashcardsFromPdfNotes = useCallback((): number => {
+    const now = Date.now();
+    const existingFronts = new Set(store.flashcards.map((c) => c.front.trim().toLowerCase()));
+    const created: StudyFlashcard[] = [];
+
+    store.scratchpads.forEach((pad) => {
+      const noteText = pad.topSheetText.trim();
+      const bmLabel = pad.bookmarkLabel.trim();
+      if (!pad.isFlagged && !bmLabel && !noteText) return;
+
+      const doc = store.pdfDocuments.find((d) => d.id === pad.pdfId);
+      const docTitle = doc?.title || "Study PDF";
+      const sampleSpec = doc?.sampleKey
+        ? SAMPLE_PDF_SPECS.find((s) => s.key === doc.sampleKey)
+        : undefined;
+      const pageSpec =
+        sampleSpec && pad.pageIndex > 0 ? sampleSpec.pages[pad.pageIndex - 1] : undefined;
+
+      const front = bmLabel
+        ? `${docTitle} (Pg ${pad.pageIndex + 1}) — Key concept for "${bmLabel}"?`
+        : `${docTitle} (Pg ${pad.pageIndex + 1}) — Summarize key study note${
+            pageSpec ? ` (${pageSpec.heading})` : ""
+          }`;
+      const back = [
+        noteText,
+        pageSpec ? pageSpec.bullets.slice(0, 2).join(" ") : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      if (!back || existingFronts.has(front.trim().toLowerCase())) return;
+      existingFronts.add(front.trim().toLowerCase());
+      created.push({
+        id: `fc_pdf_${pad.id}_${now.toString(36)}`,
+        sourceType: pad.isFlagged || bmLabel ? "PDF_BOOKMARK" : "PDF_NOTE",
+        sourcePdfId: pad.pdfId,
+        sourceLabel: `${docTitle} • Pg ${pad.pageIndex + 1}`,
+        tagsCsv: doc?.tagsCsv || "Study PDF",
+        front,
+        back,
+        intervalDays: 0,
+        easeFactor: 2.5,
+        repetitions: 0,
+        nextReviewAt: now,
+        createdAt: now,
+      });
+    });
+
+    if (created.length > 0) {
+      setStore((prev) => ({
+        ...prev,
+        flashcards: [...created, ...prev.flashcards],
+      }));
+      notifyStatus(`Generated ${created.length} flashcard(s) from PDF bookmarks & notes`);
+    } else {
+      notifyStatus("All existing PDF bookmarks & notes are already in your flashcard deck");
+    }
+    return created.length;
+  }, [notifyStatus, store.flashcards, store.pdfDocuments, store.scratchpads]);
+
+  const generateInterviewFlashcardsForRecord = useCallback(
+    async (recordId: string): Promise<number> => {
+      const rec = store.appliedRecords.find((r) => r.id === recordId);
+      if (!rec) return 0;
+      const now = Date.now();
+      const roundHints = (rec.interviewRounds ?? [])
+        .map((r) => `${r.roundType}: ${r.roundName} (${r.prepNotes})`)
+        .join("; ");
+
+      let pairs: Array<{ front: string; back: string }> = [
+        {
+          front: `${rec.company} (${rec.title}): How do your key projects prove readiness for this ${rec.roleType} role?`,
+          back: `${store.profile.headline}. ${store.profile.summary} Top proof: ${
+            store.proofSnippets[0]
+              ? `${store.proofSnippets[0].title} (${store.proofSnippets[0].metricHighlight})`
+              : store.profile.experienceSummary
+          }.`,
+        },
+        {
+          front: `${rec.company} System Design: How would you handle reliability, scale, and offline/latency constraints in ${rec.title}?`,
+          back:
+            rec.prepSummary ||
+            roundHints ||
+            `Use idempotency keys, quorum/cache coalescing, observability metrics, and graceful degradation aligned with ${rec.company}'s architecture.`,
+        },
+      ];
+
+      if (store.settings.aiEngine !== AiSynthesisEngine.LOCAL_DETERMINISTIC) {
+        try {
+          const prompt = [
+            `Generate 3 crisp spaced-repetition interview flashcards for a candidate interviewing for "${rec.title}" at "${rec.company}".`,
+            `Candidate Stack: ${store.profile.skillsCsv}`,
+            `Prep context: ${rec.prepSummary || roundHints || rec.notes}`,
+            `Return strict JSON array: [{"front":"question","back":"concise technical answer"}]`,
+          ].join("\n");
+          const res = await fetch("/api/ai/synthesize", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              prompt,
+              engine: store.settings.aiEngine,
+              model: store.settings.aiModel,
+              baseUrl: store.settings.aiCustomBaseUrl,
+            }),
+          });
+          const data = (await res.json()) as { text?: string };
+          if (res.ok && data.text) {
+            const match = data.text.match(/\[[\s\S]*\]/);
+            if (match) {
+              const parsed = JSON.parse(match[0]) as Array<{ front?: string; back?: string }>;
+              const valid = parsed
+                .filter((p) => p.front?.trim() && p.back?.trim())
+                .map((p) => ({ front: p.front!.trim(), back: p.back!.trim() }));
+              if (valid.length > 0) pairs = valid;
+            }
+          }
+        } catch {
+          // Keep deterministic cards cleanly
+        }
+      }
+
+      const existing = new Set(store.flashcards.map((c) => c.front.trim().toLowerCase()));
+      const newCards: StudyFlashcard[] = pairs
+        .filter((p) => !existing.has(p.front.toLowerCase()))
+        .map((p, idx) => ({
+          id: `fc_int_${rec.id}_${now.toString(36)}_${idx}`,
+          sourceType: "INTERVIEW_PREP",
+          sourceLabel: `${rec.company} • ${rec.title}`,
+          tagsCsv: `${rec.company},${rec.roleType},Interview`,
+          front: p.front,
+          back: p.back,
+          intervalDays: 0,
+          easeFactor: 2.5,
+          repetitions: 0,
+          nextReviewAt: now,
+          createdAt: now,
+        }));
+
+      if (newCards.length > 0) {
+        setStore((prev) => ({
+          ...prev,
+          flashcards: [...newCards, ...prev.flashcards],
+        }));
+      }
+      notifyStatus(
+        `Added ${newCards.length} interview prep flashcard(s) for ${rec.company}`
+      );
+      return newCards.length;
+    },
+    [
+      notifyStatus,
+      store.appliedRecords,
+      store.flashcards,
+      store.profile.experienceSummary,
+      store.profile.headline,
+      store.profile.skillsCsv,
+      store.profile.summary,
+      store.proofSnippets,
+      store.settings.aiCustomBaseUrl,
+      store.settings.aiEngine,
+      store.settings.aiModel,
+    ]
+  );
+
+  const addCustomFlashcard: NexusContextValue["addCustomFlashcard"] = useCallback(
+    ({ front, back, sourceLabel = "Manual Study Card", tagsCsv = "Custom", sourceType = "CUSTOM" }) => {
+      if (!front.trim() || !back.trim()) return;
+      const now = Date.now();
+      const card: StudyFlashcard = {
+        id: `fc_man_${now.toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        sourceType,
+        sourceLabel: sourceLabel.trim() || "Manual Study Card",
+        tagsCsv: tagsCsv.trim() || "Custom",
+        front: front.trim(),
+        back: back.trim(),
+        intervalDays: 0,
+        easeFactor: 2.5,
+        repetitions: 0,
+        nextReviewAt: now,
+        createdAt: now,
+      };
+      setStore((prev) => ({ ...prev, flashcards: [card, ...prev.flashcards] }));
+      notifyStatus("Saved new spaced-repetition flashcard");
+    },
+    [notifyStatus]
+  );
+
+  const reviewFlashcard = useCallback((cardId: string, rating: 1 | 2 | 3 | 4) => {
+    const now = Date.now();
+    const dayMs = 86_400_000;
+    setStore((prev) => ({
+      ...prev,
+      flashcards: prev.flashcards.map((card) => {
+        if (card.id !== cardId) return card;
+        let reps = card.repetitions;
+        let interval = card.intervalDays;
+        let ease = card.easeFactor || 2.5;
+
+        if (rating === 1) {
+          reps = 0;
+          interval = 0;
+          ease = Math.max(1.3, ease - 0.2);
+          return {
+            ...card,
+            repetitions: reps,
+            intervalDays: interval,
+            easeFactor: ease,
+            lastReviewedAt: now,
+            nextReviewAt: now + 10 * 60_000, // Re-queue in 10 min
+          };
+        }
+
+        if (rating === 2) {
+          reps = Math.max(1, reps);
+          interval = interval === 0 ? 1 : Math.max(1, Math.round(interval * 1.2));
+          ease = Math.max(1.3, ease - 0.15);
+        } else if (rating === 3) {
+          reps += 1;
+          interval = reps === 1 ? 1 : reps === 2 ? 6 : Math.round(interval * ease);
+        } else {
+          reps += 1;
+          ease = Math.min(3.0, ease + 0.15);
+          interval = reps === 1 ? 4 : Math.round(Math.max(2, interval) * ease * 1.3);
+        }
+
+        return {
+          ...card,
+          repetitions: reps,
+          intervalDays: interval,
+          easeFactor: Number(ease.toFixed(2)),
+          lastReviewedAt: now,
+          nextReviewAt: now + interval * dayMs,
+        };
+      }),
+    }));
+  }, []);
+
+  const deleteFlashcard = useCallback((cardId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      flashcards: prev.flashcards.filter((c) => c.id !== cardId),
+    }));
+  }, []);
 
   const restoreCompletePlatformFromFile = useCallback(
     async (file: File) => {
-      const isJson = file.name.toLowerCase().endsWith(".json") || file.type.includes("json");
-      if (isJson) {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith(".json") || file.type.includes("json")) {
         try {
           const raw = await file.text();
           const parsed = JSON.parse(raw) as {
             kind?: string;
             state?: Partial<PersistedBundle>;
             docBlobs?: Record<string, string>;
+            pdfBlobs?: Record<string, string>;
           };
-          if (parsed?.kind === "nexusdesk-full-snapshot-v1" && parsed.state) {
-            if (parsed.docBlobs) {
-              Object.entries(parsed.docBlobs).forEach(([k, v]) => {
-                memoryDocBlobCache.set(k, v);
-                try {
-                  localStorage.setItem(k, v);
-                } catch {
-                  // Ignore storage quota if oversized
-                }
-              });
-            }
-            const base = loadInitialState();
-            const restored: PersistedBundle = {
-              ...base,
-              ...parsed.state,
-              settings: { ...base.settings, ...(parsed.state.settings ?? {}) },
-              profile: { ...base.profile, ...(parsed.state.profile ?? {}) },
-              lastAutoSavedAt: Date.now(),
-            };
-            setStore(restored);
-            notifyStatus("Restored 100% of your platform data, jobs, folders & settings!");
+          if (applyParsedFullSnapshot(parsed)) {
+            notifyStatus("Restored 100% of your platform data, PDFs, folders & settings!");
             return;
           }
         } catch (err) {
@@ -3724,18 +4903,304 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return;
         }
       }
-      // Fallback: restore from Candidate Vault JSON or Portable PDF in the same single upload area
       await importVaultFile(file);
     },
-    [importVaultFile, notifyStatus]
+    [applyParsedFullSnapshot, importVaultFile, notifyStatus]
   );
 
+  const restoreMultipleFilesInOneArea = useCallback(
+    async (filesInput: FileList | File[]): Promise<{ restoredCount: number; summary: string }> => {
+      const fileList = Array.from(filesInput);
+      if (fileList.length === 0) {
+        return { restoredCount: 0, summary: "No files selected" };
+      }
+
+      // Automatic PRE_RESTORE safety Time-Machine checkpoint before overwriting/merging files
+      try {
+        const safetySnap = buildSnapshotPayload();
+        await saveTimeMachineCheckpoint(
+          {
+            label: "Auto Safety Backup (Before One-Area Restore)",
+            reason: "PRE_RESTORE",
+            appliedCount: store.appliedRecords.length,
+            flashcardsCount: store.flashcards.length,
+            pdfsCount: store.pdfDocuments.length,
+            devFoldersCount: store.devFolders.length,
+            profileName: store.profile.fullName || "Candidate",
+          },
+          safetySnap
+        );
+        void listTimeMachineCheckpoints().then(setTimeMachineCheckpoints);
+      } catch {
+        // Never block restore if checkpoint fails
+      }
+
+      let restoredSnapshots = 0;
+      let importedPdfs = 0;
+      let importedCodeFiles = 0;
+      let importedImages = 0;
+      let importedAppliedCount = 0;
+      const codeBatch: Array<{
+        name: string;
+        content: string;
+        language?: string;
+        mimeType?: string;
+        sizeBytes?: number;
+      }> = [];
+
+      const inferLangFromName = (fname: string) => {
+        const ext = fname.split(".").pop()?.toLowerCase() || "";
+        if (["ts", "tsx", "js", "jsx", "mjs"].includes(ext)) return "TypeScript / JavaScript";
+        if (ext === "py") return "Python";
+        if (["html", "htm", "css"].includes(ext)) return "HTML / CSS";
+        if (["kt", "kts", "java"].includes(ext)) return "Kotlin / Java";
+        if (["cpp", "cc", "c", "h"].includes(ext)) return "C++ / C";
+        if (ext === "sql") return "SQL";
+        return "Markdown / Text";
+      };
+
+      const processSingleNamedBlob = async (
+        name: string,
+        bytes: Uint8Array,
+        mime: string,
+        fileObj?: File,
+        zipHasSnapshot = false
+      ) => {
+        const low = name.toLowerCase();
+        const baseName = name.split("/").pop() || name;
+
+        // Skip companion bundle artifacts when full snapshot from same ZIP already restored everything
+        if (
+          zipHasSnapshot &&
+          (low === "applied_jobs_ledger.json" ||
+            low === "applied_jobs_ledger.csv" ||
+            low.startsWith("developer_folders/"))
+        ) {
+          return;
+        }
+
+        if (low.endsWith(".json") || mime.includes("json")) {
+          const text = new TextDecoder().decode(bytes);
+          if (isEncryptedNexusPayload(text)) {
+            notifyStatus(
+              `Encrypted archive (${baseName}) detected — unlock it under Settings -> Local System Sync!`
+            );
+            return;
+          }
+          const parsed = JSON.parse(text) as
+            | {
+                kind?: string;
+                state?: Partial<PersistedBundle>;
+                docBlobs?: Record<string, string>;
+                pdfBlobs?: Record<string, string>;
+                profile?: CandidateProfileEntity;
+              }
+            | AppliedJobRecord[];
+
+          if (!Array.isArray(parsed)) {
+            if (applyParsedFullSnapshot(parsed)) {
+              restoredSnapshots += 1;
+              return;
+            }
+            if (parsed?.profile) {
+              const syntheticFile =
+                fileObj ?? new File([text], baseName, { type: "application/json" });
+              await importVaultFile(syntheticFile);
+              restoredSnapshots += 1;
+              return;
+            }
+          } else if (
+            parsed.length > 0 &&
+            typeof parsed[0] === "object" &&
+            parsed[0] !== null &&
+            "jobId" in parsed[0] &&
+            "company" in parsed[0]
+          ) {
+            const incoming = parsed as AppliedJobRecord[];
+            setStore((prev) => {
+              const existingIds = new Set(prev.appliedRecords.map((r) => r.id));
+              const merged = [
+                ...incoming.filter((r) => !existingIds.has(r.id)),
+                ...prev.appliedRecords,
+              ];
+              return { ...prev, appliedRecords: merged };
+            });
+            importedAppliedCount += incoming.length;
+            return;
+          }
+        }
+
+        if (low.endsWith(".pdf") || mime === "application/pdf") {
+          const bufferCopy = new Uint8Array(bytes).buffer;
+          const pdfFile = fileObj ?? new File([bufferCopy], baseName, { type: "application/pdf" });
+          const importedDoc = await importPdfFile(pdfFile, { tagsCsv: "Restored" });
+          if (importedDoc) importedPdfs += 1;
+          try {
+            await importVaultFile(pdfFile);
+          } catch {
+            // Optional resume parse for generic PDFs
+          }
+          return;
+        }
+
+        if (
+          mime.startsWith("image/") ||
+          /\.(png|jpe?g|webp|gif|svg)$/i.test(low)
+        ) {
+          const b64Blob = new Blob([new Uint8Array(bytes)], {
+            type: mime || "image/png",
+          });
+          const dataUrl = await new Promise<string>((resolve) => {
+            const r = new FileReader();
+            r.onload = () => resolve(typeof r.result === "string" ? r.result : "");
+            r.readAsDataURL(b64Blob);
+          });
+          if (dataUrl) {
+            addSavedVaultImage(baseName, "Restored Image", dataUrl);
+            importedImages += 1;
+          }
+          return;
+        }
+
+        // Otherwise treat as source code / markdown / notes file
+        const text = new TextDecoder().decode(bytes);
+        codeBatch.push({
+          name: baseName,
+          content: text,
+          language: inferLangFromName(baseName),
+          mimeType: mime || "text/plain",
+          sizeBytes: bytes.length,
+        });
+        importedCodeFiles += 1;
+      };
+
+      for (const file of fileList) {
+        const low = file.name.toLowerCase();
+        if (low.endsWith(".zip") || file.type.includes("zip")) {
+          try {
+            const entries = await extractZipEntries(file);
+            // Process snapshot JSON first if present inside ZIP
+            const snapshotEntry = entries.find((en) =>
+              en.name.toLowerCase().endsWith("nexusdesk_full_snapshot.json")
+            );
+            let zipSnapshotRestored = false;
+            if (snapshotEntry) {
+              const beforeCount = restoredSnapshots;
+              await processSingleNamedBlob(snapshotEntry.name, snapshotEntry.bytes, "application/json");
+              zipSnapshotRestored = restoredSnapshots > beforeCount;
+            }
+            for (const entry of entries) {
+              if (snapshotEntry && entry.name === snapshotEntry.name) continue;
+              await processSingleNamedBlob(entry.name, entry.bytes, "", undefined, zipSnapshotRestored);
+            }
+          } catch (err) {
+            notifyStatus(
+              `ZIP read failed (${file.name}): ${err instanceof Error ? err.message : "Corrupt archive"}`
+            );
+          }
+        } else {
+          const buf = await file.arrayBuffer();
+          await processSingleNamedBlob(file.name, new Uint8Array(buf), file.type, file);
+        }
+      }
+
+      if (codeBatch.length > 0) {
+        const existingRestored = store.devFolders.find(
+          (f) => f.name === "Restored Workspace Files"
+        );
+        const targetFolder =
+          existingRestored ??
+          createDevFolder(
+            "Restored Workspace Files",
+            codeBatch[0]?.language || "TypeScript / JavaScript",
+            "Files imported via Settings One-Area Restore"
+          );
+        addFilesToDevFolder(targetFolder.id, codeBatch);
+      }
+
+      const parts: string[] = [];
+      if (restoredSnapshots > 0) parts.push(`${restoredSnapshots} snapshot/vault`);
+      if (importedAppliedCount > 0) parts.push(`${importedAppliedCount} applied record(s)`);
+      if (importedPdfs > 0) parts.push(`${importedPdfs} PDF(s)`);
+      if (importedCodeFiles > 0) parts.push(`${importedCodeFiles} code/text file(s)`);
+      if (importedImages > 0) parts.push(`${importedImages} image(s)`);
+      const summary =
+        parts.length > 0
+          ? `Restored & updated: ${parts.join(", ")}`
+          : "No supported data found in uploaded file(s)";
+      notifyStatus(summary);
+      return {
+        restoredCount:
+          restoredSnapshots +
+          importedAppliedCount +
+          importedPdfs +
+          importedCodeFiles +
+          importedImages,
+        summary,
+      };
+    },
+    [
+      addFilesToDevFolder,
+      addSavedVaultImage,
+      applyParsedFullSnapshot,
+      buildSnapshotPayload,
+      createDevFolder,
+      importPdfFile,
+      importVaultFile,
+      notifyStatus,
+      store.appliedRecords.length,
+      store.devFolders,
+      store.flashcards.length,
+      store.pdfDocuments.length,
+      store.profile.fullName,
+    ]
+  );
+
+  const recoverFromLocalMirror = useCallback(async (): Promise<boolean> => {
+    const mirrored = await loadMirrorSnapshotFromIdb<{
+      kind?: string;
+      state?: Partial<PersistedBundle>;
+      docBlobs?: Record<string, string>;
+      pdfBlobs?: Record<string, string>;
+    }>();
+    if (!mirrored || !applyParsedFullSnapshot(mirrored)) {
+      notifyStatus("No IndexedDB auto-save mirror found yet on this browser.");
+      return false;
+    }
+    notifyStatus("Recovered workspace cleanly from local IndexedDB Auto-Save Mirror!");
+    return true;
+  }, [applyParsedFullSnapshot, notifyStatus]);
+
   const resetPlatformLocalData = useCallback(() => {
+    skipNextMirrorRef.current = true;
+    // Save a PRE_RESTORE checkpoint in IndexedDB checkpoints store so user can undo even a full reset!
+    try {
+      const safetySnap = buildSnapshotPayload();
+      void saveTimeMachineCheckpoint(
+        {
+          label: "Auto Safety Backup (Before Local Reset)",
+          reason: "PRE_RESTORE",
+          appliedCount: store.appliedRecords.length,
+          flashcardsCount: store.flashcards.length,
+          pdfsCount: store.pdfDocuments.length,
+          devFoldersCount: store.devFolders.length,
+          profileName: store.profile.fullName || "Candidate",
+        },
+        safetySnap
+      ).then(() => void listTimeMachineCheckpoints().then(setTimeMachineCheckpoints));
+    } catch {
+      // Ignore checkpoint error
+    }
     try {
       const keysToRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key && (key === STORAGE_KEY || key.startsWith(DOC_BLOB_PREFIX))) {
+        if (
+          key &&
+          (key === STORAGE_KEY ||
+            key.startsWith(DOC_BLOB_PREFIX) ||
+            key.startsWith("nexusdesk_pdf_blob_"))
+        ) {
           keysToRemove.push(key);
         }
       }
@@ -3744,10 +5209,1276 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // Ignore storage error
     }
     memoryDocBlobCache.clear();
+    void clearMirrorSnapshotFromIdb();
     const fresh = loadInitialState();
     setStore(fresh);
-    notifyStatus("Local platform data cleared. Upload a snapshot file anytime in Settings to restore.");
+    notifyStatus(
+      "Local data cleared. A pre-reset Time-Machine checkpoint was saved in Settings so you can undo anytime."
+    );
+  }, [
+    buildSnapshotPayload,
+    notifyStatus,
+    store.appliedRecords.length,
+    store.devFolders.length,
+    store.flashcards.length,
+    store.pdfDocuments.length,
+    store.profile.fullName,
+  ]);
+
+  const setExtensionDockVisible = useCallback((visible: boolean) => {
+    setStore((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, extensionDockVisible: visible },
+    }));
+  }, []);
+
+  const setExtensionDockMinimized = useCallback((minimized: boolean) => {
+    setStore((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, extensionDockMinimized: minimized },
+    }));
+  }, []);
+
+  const getExtensionSyncBundle = useCallback((): ExtensionSyncBundle => {
+    const allSignups = store.platforms.flatMap((p) => p.savedSignups ?? []);
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    return buildExtensionSyncBundle({
+      profile: store.profile,
+      customColumns: store.profile.customColumns ?? [],
+      platformSignups: allSignups,
+      platforms: store.platforms,
+      answerVault: store.answerVault,
+      proofSnippets: store.proofSnippets,
+      appUrl: origin,
+    });
+  }, [store.answerVault, store.platforms, store.profile, store.proofSnippets]);
+
+  const downloadBrowserExtensionPack = useCallback(
+    (target: ExtensionBrowserTarget): string => {
+      const bundle = getExtensionSyncBundle();
+      const blob = buildBrowserExtensionZip(target, bundle);
+      const slug = target.toLowerCase();
+      const fileName = `nexusdesk_extension_${slug}.zip`;
+      triggerBlobDownload(blob, fileName);
+      notifyStatus(`Downloaded ${target.replace("_", "/")} Extension (${fileName})`);
+      return fileName;
+    },
+    [getExtensionSyncBundle, notifyStatus]
+  );
+
+  const syncNowToOsFolder = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    const handle = folderHandleRef.current;
+    if (!handle) {
+      return { ok: false, message: "No OS folder mounted yet." };
+    }
+    try {
+      const snapshotJson = JSON.stringify(buildSnapshotPayload(), null, 2);
+      const written = await syncWorkspaceToDirectory(
+        handle,
+        snapshotJson,
+        store.profile,
+        store.proofSnippets,
+        store.appliedRecords
+      );
+      setLastFolderSyncAt(Date.now());
+      const message = `Synced ${written.length} files to folder "${handle.name}"`;
+      notifyStatus(message);
+      return { ok: true, message };
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed writing to local folder.";
+      notifyStatus(message);
+      return { ok: false, message };
+    }
+  }, [
+    buildSnapshotPayload,
+    notifyStatus,
+    store.appliedRecords,
+    store.profile,
+    store.proofSnippets,
+  ]);
+
+  const connectOsSyncFolder = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    const res = await pickSyncDirectory();
+    if (!res.ok || !res.handle) {
+      const msg = res.reason || "Could not connect local folder.";
+      notifyStatus(msg);
+      return { ok: false, message: msg };
+    }
+    folderHandleRef.current = res.handle;
+    setFolderSyncName(res.handle.name);
+    return syncNowToOsFolder();
+  }, [notifyStatus, syncNowToOsFolder]);
+
+  // Auto-sync to mounted OS directory when state updates (debounced)
+  useEffect(() => {
+    if (!folderHandleRef.current || !folderAutoSyncEnabled) return;
+    const timer = setTimeout(() => {
+      const handle = folderHandleRef.current;
+      if (!handle) return;
+      const snapshotJson = JSON.stringify(buildSnapshotPayload(), null, 2);
+      void syncWorkspaceToDirectory(
+        handle,
+        snapshotJson,
+        store.profile,
+        store.proofSnippets,
+        store.appliedRecords
+      )
+        .then(() => setLastFolderSyncAt(Date.now()))
+        .catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [
+    buildSnapshotPayload,
+    folderAutoSyncEnabled,
+    store.appliedRecords,
+    store.lastAutoSavedAt,
+    store.profile,
+    store.proofSnippets,
+  ]);
+
+  const refreshLocalQuota = useCallback(async () => {
+    const est = await getLocalStorageQuotaEstimate();
+    setLocalQuota(est);
+  }, []);
+
+  const syncSnapshotToOpfs = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    const snapshotJson = JSON.stringify(buildSnapshotPayload());
+    const res = await saveSnapshotToOpfs(snapshotJson);
+    await refreshLocalQuota();
+    if (!res.ok) {
+      const msg = res.error || "OPFS save failed.";
+      notifyStatus(msg);
+      return { ok: false, message: msg };
+    }
+    const kb = Math.round(res.bytes / 1024);
+    const message = `Saved ${kb} KB directly into browser OPFS private disk!`;
+    notifyStatus(message);
+    return { ok: true, message };
+  }, [buildSnapshotPayload, notifyStatus, refreshLocalQuota]);
+
+  const restoreSnapshotFromOpfs = useCallback(async (): Promise<boolean> => {
+    const raw = await loadSnapshotFromOpfs();
+    if (!raw) {
+      notifyStatus("No OPFS disk snapshot saved yet on this browser.");
+      return false;
+    }
+    try {
+      const parsed = JSON.parse(raw) as {
+        kind?: string;
+        state?: Partial<PersistedBundle>;
+        docBlobs?: Record<string, string>;
+        pdfBlobs?: Record<string, string>;
+      };
+      if (applyParsedFullSnapshot(parsed)) {
+        notifyStatus("Restored full workspace from OPFS private disk!");
+        return true;
+      }
+    } catch {
+      // Ignore corrupt
+    }
+    notifyStatus("Saved OPFS file could not be parsed.");
+    return false;
+  }, [applyParsedFullSnapshot, notifyStatus]);
+
+  const exportEncryptedBackup = useCallback(
+    async (passphrase: string): Promise<string> => {
+      const json = JSON.stringify(buildSnapshotPayload(), null, 2);
+      const encrypted = await encryptSnapshotBundle(json, passphrase);
+      const blob = new Blob([encrypted], { type: "application/json" });
+      const fileName = `nexusdesk_encrypted_${new Date().toISOString().slice(0, 10)}.nxenc.json`;
+      triggerBlobDownload(blob, fileName);
+      setStore((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          lastBackupExportedAt: Date.now(),
+          backupPromptDismissedAt: 0,
+        },
+      }));
+      notifyStatus(`Exported AES-256-GCM encrypted backup (${fileName})`);
+      return fileName;
+    },
+    [buildSnapshotPayload, notifyStatus]
+  );
+
+  const importEncryptedBackupText = useCallback(
+    async (encryptedText: string, passphrase: string): Promise<boolean> => {
+      if (!isEncryptedNexusPayload(encryptedText)) {
+        notifyStatus("File is not an encrypted NexusDesk (.nxenc.json) archive.");
+        return false;
+      }
+      try {
+        const plainJson = await decryptSnapshotBundle(encryptedText, passphrase);
+        const parsed = JSON.parse(plainJson) as {
+          kind?: string;
+          state?: Partial<PersistedBundle>;
+          docBlobs?: Record<string, string>;
+          pdfBlobs?: Record<string, string>;
+        };
+        if (applyParsedFullSnapshot(parsed)) {
+          notifyStatus("Decrypted & restored 100% of your workspace!");
+          return true;
+        }
+      } catch {
+        notifyStatus("Incorrect passphrase or damaged encrypted backup.");
+      }
+      return false;
+    },
+    [applyParsedFullSnapshot, notifyStatus]
+  );
+
+  const exportInterviewsCalendarIcs = useCallback((): {
+    fileName: string;
+    count: number;
+  } => {
+    const { icsText, eventCount } = buildInterviewCalendarIcs(store.appliedRecords);
+    const fileName = `nexusdesk_interviews_${new Date().toISOString().slice(0, 10)}.ics`;
+    if (eventCount === 0) {
+      notifyStatus("Add scheduled Interview Rounds under Jobs -> Interview Prep first.");
+      return { fileName, count: 0 };
+    }
+    const blob = new Blob([icsText], { type: "text/calendar;charset=utf-8" });
+    triggerBlobDownload(blob, fileName);
+    notifyStatus(`Exported ${eventCount} interview round(s) to ${fileName}`);
+    return { fileName, count: eventCount };
+  }, [notifyStatus, store.appliedRecords]);
+
+  const triggerInterviewLocalNotification = useCallback(async () => {
+    const upcomingCount = store.appliedRecords.reduce(
+      (acc, r) =>
+        acc + (r.interviewRounds ?? []).filter((rd) => rd.status === "UPCOMING").length,
+      0
+    );
+    const dueCards = store.flashcards.filter((c) => c.nextReviewAt <= Date.now()).length;
+    const perm = await requestAndTriggerBrowserNotification(
+      "NexusDesk Study & Interview Alert",
+      `${upcomingCount} upcoming interview round(s) • ${dueCards} spaced-repetition flashcards due now.`
+    );
+    if (perm === "granted") {
+      notifyStatus("Local browser notification sent & reminders enabled!");
+    } else if (perm === "denied") {
+      notifyStatus("Browser notification permission denied in site settings.");
+    } else {
+      notifyStatus("Notifications not supported in this embedded browser view.");
+    }
+  }, [notifyStatus, store.appliedRecords, store.flashcards]);
+
+  const getRawSnapshotJsonText = useCallback((): string => {
+    return JSON.stringify(buildSnapshotPayload());
+  }, [buildSnapshotPayload]);
+
+  const mergeSyncedSnapshotJson = useCallback(
+    async (rawJson: string): Promise<boolean> => {
+      try {
+        const parsed = JSON.parse(rawJson) as {
+          kind?: string;
+          state?: Partial<PersistedBundle>;
+          docBlobs?: Record<string, string>;
+          pdfBlobs?: Record<string, string>;
+        };
+        if (applyParsedFullSnapshot(parsed)) {
+          notifyStatus("Received & applied direct P2P workspace sync!");
+          return true;
+        }
+      } catch {
+        // Ignore parse failure
+      }
+      notifyStatus("Incoming P2P sync payload was not valid.");
+      return false;
+    },
+    [applyParsedFullSnapshot, notifyStatus]
+  );
+
+  // Local Time-Machine Checkpoints (IndexedDB v2)
+  const refreshTimeMachineCheckpoints = useCallback(async () => {
+    const list = await listTimeMachineCheckpoints();
+    setTimeMachineCheckpoints(list);
+  }, []);
+
+  const createTimeMachineCheckpoint = useCallback(
+    async (
+      label?: string,
+      reason: TimeMachineCheckpointMeta["reason"] = "MANUAL"
+    ): Promise<TimeMachineCheckpointMeta | null> => {
+      const payload = buildSnapshotPayload();
+      const created = await saveTimeMachineCheckpoint(
+        {
+          label:
+            label?.trim() ||
+            (reason === "PRE_RESTORE"
+              ? "Auto Pre-Restore Checkpoint"
+              : reason === "AUTO"
+              ? "Scheduled Local Checkpoint"
+              : `Checkpoint ${new Date().toLocaleTimeString()}`),
+          reason,
+          appliedCount: store.appliedRecords.length,
+          flashcardsCount: store.flashcards.length,
+          pdfsCount: store.pdfDocuments.length,
+          devFoldersCount: store.devFolders.length,
+          profileName: store.profile.fullName || "Candidate",
+        },
+        payload
+      );
+      if (created) {
+        await refreshTimeMachineCheckpoints();
+        if (reason === "MANUAL") {
+          notifyStatus(`Saved Time-Machine checkpoint: "${created.label}"`);
+        }
+      } else if (reason === "MANUAL") {
+        notifyStatus("Could not save checkpoint (IndexedDB unavailable or full).");
+      }
+      return created;
+    },
+    [
+      buildSnapshotPayload,
+      notifyStatus,
+      refreshTimeMachineCheckpoints,
+      store.appliedRecords.length,
+      store.devFolders.length,
+      store.flashcards.length,
+      store.pdfDocuments.length,
+      store.profile.fullName,
+    ]
+  );
+
+  const restoreTimeMachineCheckpoint = useCallback(
+    async (id: string): Promise<boolean> => {
+      const target = await loadTimeMachineCheckpointPayload<{
+        kind?: string;
+        state?: Partial<PersistedBundle>;
+        docBlobs?: Record<string, string>;
+        pdfBlobs?: Record<string, string>;
+      }>(id);
+      if (!target) {
+        notifyStatus("Checkpoint payload not found in IndexedDB.");
+        return false;
+      }
+      // Save a safety checkpoint of current state before rolling back
+      await createTimeMachineCheckpoint("Before Checkpoint Rollback", "PRE_RESTORE");
+      const ok = applyParsedFullSnapshot(target);
+      if (ok) {
+        notifyStatus("Workspace restored cleanly from Time-Machine checkpoint!");
+      } else {
+        notifyStatus("Selected checkpoint could not be applied.");
+      }
+      return ok;
+    },
+    [applyParsedFullSnapshot, createTimeMachineCheckpoint, notifyStatus]
+  );
+
+  const deleteTimeMachineCheckpointById = useCallback(
+    async (id: string) => {
+      await deleteTimeMachineCheckpoint(id);
+      await refreshTimeMachineCheckpoints();
+      notifyStatus("Deleted local Time-Machine checkpoint.");
+    },
+    [notifyStatus, refreshTimeMachineCheckpoints]
+  );
+
+  // Recruiter CRM & Follow-Up Cadence
+  const updateAppliedRecruiterContact = useCallback(
+    (recordId: string, contact: RecruiterContact) => {
+      setStore((prev) => ({
+        ...prev,
+        appliedRecords: prev.appliedRecords.map((rec) =>
+          rec.id === recordId ? { ...rec, recruiterContact: contact } : rec
+        ),
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus("Saved recruiter CRM contact details.");
+    },
+    [notifyStatus]
+  );
+
+  const markAppliedFollowUpSent = useCallback(
+    (recordId: string) => {
+      setStore((prev) => ({
+        ...prev,
+        appliedRecords: prev.appliedRecords.map((rec) =>
+          rec.id === recordId
+            ? {
+                ...rec,
+                recruiterContact: {
+                  name: rec.recruiterContact?.name ?? "",
+                  email: rec.recruiterContact?.email ?? "",
+                  linkedinUrl: rec.recruiterContact?.linkedinUrl ?? "",
+                  referralName: rec.recruiterContact?.referralName ?? "",
+                  followUpNotes: rec.recruiterContact?.followUpNotes ?? "",
+                  lastContactedAt: Date.now(),
+                },
+              }
+            : rec
+        ),
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus("Marked follow-up sent — cadence timer reset.");
+    },
+    [notifyStatus]
+  );
+
+  // Voice Mock Interviewer Practice Attempts
+  const addVoicePracticeAttempt = useCallback(
+    (recordId: string, attempt: VoicePracticeAttempt) => {
+      setStore((prev) => ({
+        ...prev,
+        appliedRecords: prev.appliedRecords.map((rec) =>
+          rec.id === recordId
+            ? {
+                ...rec,
+                voicePracticeAttempts: [attempt, ...(rec.voicePracticeAttempts ?? [])].slice(
+                  0,
+                  20
+                ),
+              }
+            : rec
+        ),
+        lastAutoSavedAt: Date.now(),
+      }));
+    },
+    []
+  );
+
+  const deleteVoicePracticeAttempt = useCallback(
+    (recordId: string, attemptId: string) => {
+      setStore((prev) => ({
+        ...prev,
+        appliedRecords: prev.appliedRecords.map((rec) =>
+          rec.id === recordId
+            ? {
+                ...rec,
+                voicePracticeAttempts: (rec.voicePracticeAttempts ?? []).filter(
+                  (a) => a.id !== attemptId
+                ),
+              }
+            : rec
+        ),
+        lastAutoSavedAt: Date.now(),
+      }));
+    },
+    []
+  );
+
+  // Focus Pomodoro Timer & Study Streak Tracker
+  const addStudyFocusSession = useCallback(
+    (payload: {
+      targetType: StudyFocusSession["targetType"];
+      targetLabel: string;
+      minutes: number;
+    }) => {
+      const now = Date.now();
+      const dateKey = new Date(now).toISOString().slice(0, 10);
+      const mins = Math.max(1, Math.round(payload.minutes));
+      const session: StudyFocusSession = {
+        id: `foc_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        targetType: payload.targetType,
+        targetLabel: payload.targetLabel.trim() || payload.targetType,
+        minutes: mins,
+        completedAt: now,
+        dateKey,
+      };
+      // #12 Auto-log completed Pomodoro session into today's visual Time-Blocks planner
+      const durHours = Math.max(0.5, Math.round((mins / 60) * 2) / 2);
+      const startHour = Math.min(22, Math.max(7, new Date(now).getHours()));
+      const autoBlock: TimeBlockItem = {
+        id: `tb_pom_${now.toString(36)}`,
+        dateKey,
+        startHour,
+        durationHours: durHours,
+        title: `✓ ${mins}m Focus: ${session.targetLabel}`,
+        category:
+          payload.targetType === "INTERVIEW"
+            ? "INTERVIEW"
+            : payload.targetType === "CODING"
+            ? "DEEP_WORK"
+            : "STUDY",
+      };
+      setStore((prev) => ({
+        ...prev,
+        studyFocusSessions: [session, ...(prev.studyFocusSessions ?? [])].slice(0, 200),
+        timeBlocks: [...(prev.timeBlocks ?? []), autoBlock],
+        lastAutoSavedAt: now,
+      }));
+      notifyStatus(`Logged ${session.minutes}m focus session & added to today's Time-Blocks!`);
+    },
+    [notifyStatus]
+  );
+
+  // Overdue Recruiter Follow-Up Count (for Job Scout tab badge)
+  const overdueFollowUpCount = useMemo(() => {
+    const now = Date.now();
+    return store.appliedRecords.filter((rec) => {
+      const active = rec.responseStatus === "APPLIED" || rec.responseStatus === "AUTO_ACK";
+      if (!active) return false;
+      const baseTs = rec.recruiterContact?.lastContactedAt || rec.appliedAt;
+      return now - baseTs >= 5 * 86_400_000;
+    }).length;
+  }, [store.appliedRecords]);
+
+  // Offer Comparison & Take-Home Calculator
+  const upsertJobOffer = useCallback(
+    (offer: Omit<JobOfferComparisonItem, "id" | "createdAt"> & { id?: string }) => {
+      setStore((prev) => {
+        const list = prev.jobOffers ?? [];
+        if (offer.id && list.some((o) => o.id === offer.id)) {
+          return {
+            ...prev,
+            jobOffers: list.map((o) => (o.id === offer.id ? { ...o, ...offer } : o)),
+            lastAutoSavedAt: Date.now(),
+          };
+        }
+        const created: JobOfferComparisonItem = {
+          ...offer,
+          id: `offer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: Date.now(),
+        };
+        return {
+          ...prev,
+          jobOffers: [created, ...list],
+          lastAutoSavedAt: Date.now(),
+        };
+      });
+      notifyStatus(`Saved offer comparison for ${offer.company}`);
+    },
+    [notifyStatus]
+  );
+
+  const deleteJobOffer = useCallback(
+    (id: string) => {
+      setStore((prev) => ({
+        ...prev,
+        jobOffers: (prev.jobOffers ?? []).filter((o) => o.id !== id),
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus("Removed offer comparison card.");
+    },
+    [notifyStatus]
+  );
+
+  // DSA / Coding Problem Spaced-Repetition Tracker
+  const addDsaProblem = useCallback(
+    (payload: {
+      title: string;
+      platform: string;
+      pattern: string;
+      difficulty: DsaDifficulty;
+      url?: string;
+      timeComplexity?: string;
+      spaceComplexity?: string;
+      mistakeNotes?: string;
+      confidence: 1 | 2 | 3 | 4 | 5;
+    }) => {
+      const now = Date.now();
+      const daysMap: Record<number, number> = { 1: 1, 2: 2, 3: 4, 4: 7, 5: 14 };
+      const item: DsaProblemItem = {
+        ...payload,
+        id: `dsa_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        reviewCount: 1,
+        lastReviewedAt: now,
+        nextReviewAt: now + (daysMap[payload.confidence] ?? 3) * 86_400_000,
+        createdAt: now,
+      };
+      setStore((prev) => ({
+        ...prev,
+        dsaProblems: [item, ...(prev.dsaProblems ?? [])],
+        lastAutoSavedAt: now,
+      }));
+      notifyStatus(`Logged DSA problem "${item.title}"`);
+    },
+    [notifyStatus]
+  );
+
+  const reviewDsaProblem = useCallback(
+    (id: string, rating: 1 | 2 | 3 | 4) => {
+      const now = Date.now();
+      const intervalDays = rating === 1 ? 1 : rating === 2 ? 3 : rating === 3 ? 7 : 18;
+      const confMap: Record<1 | 2 | 3 | 4, 1 | 2 | 3 | 4 | 5> = { 1: 1, 2: 2, 3: 4, 4: 5 };
+      setStore((prev) => ({
+        ...prev,
+        dsaProblems: (prev.dsaProblems ?? []).map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                confidence: confMap[rating],
+                reviewCount: p.reviewCount + 1,
+                lastReviewedAt: now,
+                nextReviewAt: now + intervalDays * 86_400_000,
+              }
+            : p
+        ),
+        lastAutoSavedAt: now,
+      }));
+      notifyStatus(`Scheduled next review in ${intervalDays} day(s).`);
+    },
+    [notifyStatus]
+  );
+
+  const deleteDsaProblem = useCallback(
+    (id: string) => {
+      setStore((prev) => ({
+        ...prev,
+        dsaProblems: (prev.dsaProblems ?? []).filter((p) => p.id !== id),
+        lastAutoSavedAt: Date.now(),
+      }));
+    },
+    []
+  );
+
+  // Quick-Capture Scratchpad & Clipboard Pinboard
+  const addScratchpadPin = useCallback(
+    (content: string, tag: ScratchpadPinTag = "THOUGHT") => {
+      const trimmed = content.trim();
+      if (!trimmed) return;
+      const item: ScratchpadPinItem = {
+        id: `pin_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        content: trimmed,
+        tag,
+        pinned: false,
+        createdAt: Date.now(),
+      };
+      setStore((prev) => ({
+        ...prev,
+        scratchpadPins: [item, ...(prev.scratchpadPins ?? [])].slice(0, 120),
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus("Saved note to Quick-Capture pinboard");
+    },
+    [notifyStatus]
+  );
+
+  const toggleScratchpadPin = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      scratchpadPins: (prev.scratchpadPins ?? []).map((p) =>
+        p.id === id ? { ...p, pinned: !p.pinned } : p
+      ),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteScratchpadPin = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      scratchpadPins: (prev.scratchpadPins ?? []).filter((p) => p.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const promotePinToFlashcard = useCallback(
+    (pin: ScratchpadPinItem) => {
+      const lines = pin.content.split(/\n+/);
+      const front = lines[0].slice(0, 140);
+      const back = lines.slice(1).join("\n") || pin.content;
+      const card: StudyFlashcard = {
+        id: `fc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        front,
+        back,
+        sourceType: pin.tag === "INTERVIEW" ? "INTERVIEW_PREP" : "CUSTOM",
+        sourceLabel: `Quick-Capture (${pin.tag})`,
+        tagsCsv: pin.tag.toLowerCase(),
+        easeFactor: 2.5,
+        intervalDays: 0,
+        repetitions: 0,
+        nextReviewAt: Date.now(),
+        createdAt: Date.now(),
+      };
+      setStore((prev) => ({
+        ...prev,
+        flashcards: [card, ...prev.flashcards],
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus("Promoted note to Spaced-Repetition Flashcard!");
+    },
+    [notifyStatus]
+  );
+
+  const promotePinToProofSnippet = useCallback(
+    (pin: ScratchpadPinItem) => {
+      const urlMatch = pin.content.match(/https?:\/\/\S+/);
+      const snippet: ProofSnippetEntity = {
+        id: `prf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        title: pin.content.split(/\n/)[0].slice(0, 64) || `Quick-Capture ${pin.tag}`,
+        sourcePlatform: "Quick-Capture",
+        metricHighlight: pin.tag,
+        summary: pin.content.slice(0, 280),
+        url: urlMatch ? urlMatch[0] : "",
+        tagsCsv: pin.tag.toLowerCase(),
+      };
+      setStore((prev) => ({
+        ...prev,
+        proofSnippets: [snippet, ...prev.proofSnippets],
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus("Promoted note to Proof Snippets!");
+    },
+    [notifyStatus]
+  );
+
+  // Customizable Keyboard Shortcuts
+  const updateKeyboardShortcut = useCallback(
+    (actionId: string, combo: string) => {
+      setStore((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          keyboardShortcuts: {
+            ...(prev.settings.keyboardShortcuts ?? {}),
+            [actionId]: combo,
+          },
+        },
+        lastAutoSavedAt: Date.now(),
+      }));
+    },
+    []
+  );
+
+  const resetKeyboardShortcuts = useCallback(() => {
+    setStore((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        keyboardShortcuts: {},
+        keyboardShortcutsEnabled: true,
+      },
+      lastAutoSavedAt: Date.now(),
+    }));
+    notifyStatus("Reset all keyboard shortcuts to defaults.");
   }, [notifyStatus]);
+
+  const setKeyboardShortcutsEnabled = useCallback((enabled: boolean) => {
+    setStore((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        keyboardShortcutsEnabled: enabled,
+      },
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  // Daily Productivity Suite Actions
+  const addDailyTask = useCallback(
+    (
+      title: string,
+      priority: DailyTaskItem["priority"],
+      category: DailyTaskItem["category"]
+    ) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      const item: DailyTaskItem = {
+        id: `tsk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        title: trimmed,
+        priority,
+        done: false,
+        dateKey: new Date().toISOString().slice(0, 10),
+        category,
+        createdAt: Date.now(),
+      };
+      setStore((prev) => ({
+        ...prev,
+        dailyTasks: [item, ...(prev.dailyTasks ?? [])],
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus(`Added task "${trimmed}"`);
+    },
+    [notifyStatus]
+  );
+
+  const toggleDailyTask = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      dailyTasks: (prev.dailyTasks ?? []).map((t) =>
+        t.id === id ? { ...t, done: !t.done } : t
+      ),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteDailyTask = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      dailyTasks: (prev.dailyTasks ?? []).filter((t) => t.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const rolloverPendingTasksToToday = useCallback((): number => {
+    const today = new Date().toISOString().slice(0, 10);
+    let count = 0;
+    setStore((prev) => ({
+      ...prev,
+      dailyTasks: (prev.dailyTasks ?? []).map((t) => {
+        if (!t.done && t.dateKey < today) {
+          count += 1;
+          return { ...t, dateKey: today };
+        }
+        return t;
+      }),
+      lastAutoSavedAt: Date.now(),
+    }));
+    notifyStatus(
+      count > 0
+        ? `Rolled over ${count} unfinished task(s) to today.`
+        : "No unfinished past tasks to roll over."
+    );
+    return count;
+  }, [notifyStatus]);
+
+  const addDailyHabit = useCallback(
+    (name: string, targetLabel = "Daily") => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const item: DailyHabitItem = {
+        id: `hab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmed,
+        targetLabel: targetLabel.trim() || "Daily",
+        completedDates: [],
+      };
+      setStore((prev) => ({
+        ...prev,
+        dailyHabits: [...(prev.dailyHabits ?? []), item],
+        lastAutoSavedAt: Date.now(),
+      }));
+    },
+    []
+  );
+
+  const toggleHabitForDate = useCallback((habitId: string, dateKey: string) => {
+    setStore((prev) => ({
+      ...prev,
+      dailyHabits: (prev.dailyHabits ?? []).map((h) => {
+        if (h.id !== habitId) return h;
+        const exists = h.completedDates.includes(dateKey);
+        return {
+          ...h,
+          completedDates: exists
+            ? h.completedDates.filter((d) => d !== dateKey)
+            : [...h.completedDates, dateKey],
+        };
+      }),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteDailyHabit = useCallback((habitId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      dailyHabits: (prev.dailyHabits ?? []).filter((h) => h.id !== habitId),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const addTimeBlock = useCallback((block: Omit<TimeBlockItem, "id">) => {
+    const item: TimeBlockItem = {
+      ...block,
+      id: `tb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    };
+    setStore((prev) => ({
+      ...prev,
+      timeBlocks: [...(prev.timeBlocks ?? []), item],
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteTimeBlock = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      timeBlocks: (prev.timeBlocks ?? []).filter((b) => b.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const addTextMacro = useCallback(
+    (payload: Omit<TextMacroItem, "id" | "useCount">) => {
+      const trig = payload.trigger.trim().startsWith("/")
+        ? payload.trigger.trim().toLowerCase()
+        : `/${payload.trigger.trim().toLowerCase()}`;
+      const item: TextMacroItem = {
+        ...payload,
+        trigger: trig,
+        id: `mac_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        useCount: 0,
+      };
+      setStore((prev) => ({
+        ...prev,
+        textMacros: [item, ...(prev.textMacros ?? [])],
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus(`Saved macro ${item.trigger}`);
+    },
+    [notifyStatus]
+  );
+
+  const incrementMacroUse = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      textMacros: (prev.textMacros ?? []).map((m) =>
+        m.id === id ? { ...m, useCount: m.useCount + 1 } : m
+      ),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteTextMacro = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      textMacros: (prev.textMacros ?? []).filter((m) => m.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const saveDailyJournalEntry = useCallback(
+    (entry: Omit<DailyJournalEntry, "updatedAt">) => {
+      const nextEntry: DailyJournalEntry = { ...entry, updatedAt: Date.now() };
+      setStore((prev) => {
+        const list = prev.dailyJournal ?? [];
+        const exists = list.some((e) => e.dateKey === entry.dateKey);
+        return {
+          ...prev,
+          dailyJournal: exists
+            ? list.map((e) => (e.dateKey === entry.dateKey ? nextEntry : e))
+            : [nextEntry, ...list],
+          lastAutoSavedAt: Date.now(),
+        };
+      });
+      notifyStatus("Saved daily standup journal entry");
+    },
+    [notifyStatus]
+  );
+
+  const addMorningRoutineLink = useCallback((label: string, url: string) => {
+    const cleanUrl = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
+    if (!label.trim() || !url.trim()) return;
+    setStore((prev) => ({
+      ...prev,
+      morningRoutineLinks: [
+        ...(prev.morningRoutineLinks ?? []),
+        {
+          id: `mr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          label: label.trim(),
+          url: cleanUrl,
+        },
+      ],
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteMorningRoutineLink = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      morningRoutineLinks: (prev.morningRoutineLinks ?? []).filter((l) => l.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const launchMorningRoutine = useCallback(() => {
+    const links = store.morningRoutineLinks ?? [];
+    if (links.length === 0) {
+      notifyStatus("Add links to your Morning Routine stack first.");
+      return;
+    }
+    links.forEach((l) => openInAppTab(l.url, l.label, l.label));
+    notifyStatus(`Launched ${links.length} Morning Routine tab(s) in workspace browser!`);
+  }, [notifyStatus, openInAppTab, store.morningRoutineLinks]);
+
+  // Extended 16 Local-First Productivity Tools Callbacks
+  const moveTaskKanban = useCallback(
+    (id: string, status: NonNullable<DailyTaskItem["kanbanStatus"]>) => {
+      setStore((prev) => ({
+        ...prev,
+        dailyTasks: (prev.dailyTasks ?? []).map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                kanbanStatus: status,
+                done: status === "DONE",
+                dateKey:
+                  status === "TODAY" ? new Date().toISOString().slice(0, 10) : t.dateKey,
+              }
+            : t
+        ),
+        lastAutoSavedAt: Date.now(),
+      }));
+    },
+    []
+  );
+
+  const addRecurringTemplate = useCallback((tpl: Omit<RecurringTaskTemplate, "id">) => {
+    const item: RecurringTaskTemplate = {
+      ...tpl,
+      id: `rec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    };
+    setStore((prev) => ({
+      ...prev,
+      recurringTemplates: [item, ...(prev.recurringTemplates ?? [])],
+      lastAutoSavedAt: Date.now(),
+    }));
+    notifyStatus(`Added recurring template "${item.title}"`);
+  }, [notifyStatus]);
+
+  const deleteRecurringTemplate = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      recurringTemplates: (prev.recurringTemplates ?? []).filter((t) => t.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const runRecurringTemplatesNow = useCallback((): number => {
+    const now = new Date();
+    const todayKey = now.toISOString().slice(0, 10);
+    const dow = now.getDay(); // 0 Sun, 1 Mon, 5 Fri
+    const dom = now.getDate();
+    let created = 0;
+
+    setStore((prev) => {
+      const newTasks: DailyTaskItem[] = [];
+      const updatedTpls = (prev.recurringTemplates ?? []).map((tpl) => {
+        if (tpl.lastGeneratedDateKey === todayKey) return tpl;
+        const isDue =
+          tpl.cadence === "DAILY" ||
+          (tpl.cadence === "WEEKLY_MON" && dow === 1) ||
+          (tpl.cadence === "WEEKLY_FRI" && dow === 5) ||
+          (tpl.cadence === "MONTHLY_1" && dom === 1);
+        if (!isDue) return tpl;
+        created += 1;
+        newTasks.push({
+          id: `tsk_${Date.now().toString(36)}_${created}`,
+          title: tpl.title,
+          priority: tpl.priority,
+          category: tpl.category,
+          done: false,
+          kanbanStatus: "TODAY",
+          dateKey: todayKey,
+          createdAt: Date.now(),
+        });
+        return { ...tpl, lastGeneratedDateKey: todayKey };
+      });
+      return {
+        ...prev,
+        recurringTemplates: updatedTpls,
+        dailyTasks: [...newTasks, ...(prev.dailyTasks ?? [])],
+        lastAutoSavedAt: Date.now(),
+      };
+    });
+    notifyStatus(
+      created > 0
+        ? `Generated ${created} recurring task(s) for today!`
+        : "No recurring templates are due right now (already generated today)."
+    );
+    return created;
+  }, [notifyStatus]);
+
+  const addMeetingNote = useCallback((note: Omit<MeetingNoteItem, "id" | "createdAt">) => {
+    const item: MeetingNoteItem = {
+      ...note,
+      id: `mtg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: Date.now(),
+    };
+    setStore((prev) => ({
+      ...prev,
+      meetingNotes: [item, ...(prev.meetingNotes ?? [])],
+      lastAutoSavedAt: Date.now(),
+    }));
+    notifyStatus(`Saved meeting note "${item.title}"`);
+  }, [notifyStatus]);
+
+  const updateMeetingNote = useCallback((id: string, updates: Partial<MeetingNoteItem>) => {
+    setStore((prev) => ({
+      ...prev,
+      meetingNotes: (prev.meetingNotes ?? []).map((m) =>
+        m.id === id ? { ...m, ...updates } : m
+      ),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteMeetingNote = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      meetingNotes: (prev.meetingNotes ?? []).filter((m) => m.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const convertActionItemToTask = useCallback(
+    (meetingId: string, actionId: string) => {
+      let createdTitle = "";
+      setStore((prev) => {
+        const mtg = (prev.meetingNotes ?? []).find((m) => m.id === meetingId);
+        const act = mtg?.actionItems.find((a) => a.id === actionId);
+        if (!mtg || !act || act.convertedToTask) return prev;
+        createdTitle = act.text;
+        const newTask: DailyTaskItem = {
+          id: `tsk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          title: `${act.text} (${mtg.title})`,
+          priority: "TOP3",
+          category: "ADMIN",
+          done: false,
+          kanbanStatus: "TODAY",
+          dateKey: new Date().toISOString().slice(0, 10),
+          createdAt: Date.now(),
+        };
+        return {
+          ...prev,
+          dailyTasks: [newTask, ...(prev.dailyTasks ?? [])],
+          meetingNotes: (prev.meetingNotes ?? []).map((m) =>
+            m.id === meetingId
+              ? {
+                  ...m,
+                  actionItems: m.actionItems.map((a) =>
+                    a.id === actionId ? { ...a, convertedToTask: true } : a
+                  ),
+                }
+              : m
+          ),
+          lastAutoSavedAt: Date.now(),
+        };
+      });
+      if (createdTitle) notifyStatus(`Converted "${createdTitle}" to Top 3 Task!`);
+    },
+    [notifyStatus]
+  );
+
+  const upsertBioSignature = useCallback(
+    (item: BioSignatureItem) => {
+      setStore((prev) => {
+        const list = prev.bioSignatures ?? [];
+        const exists = list.some((b) => b.id === item.id);
+        return {
+          ...prev,
+          bioSignatures: exists
+            ? list.map((b) => (b.id === item.id ? item : b))
+            : [...list, item],
+          lastAutoSavedAt: Date.now(),
+        };
+      });
+      notifyStatus(`Saved ${item.label} bio & signature!`);
+    },
+    [notifyStatus]
+  );
+
+  const addCodeCommand = useCallback(
+    (cmd: Omit<CodeSnippetCommand, "id">) => {
+      const item: CodeSnippetCommand = {
+        ...cmd,
+        id: `cmd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      };
+      setStore((prev) => ({
+        ...prev,
+        codeCommands: [item, ...(prev.codeCommands ?? [])],
+        lastAutoSavedAt: Date.now(),
+      }));
+      notifyStatus(`Saved command "${item.title}"`);
+    },
+    [notifyStatus]
+  );
+
+  const deleteCodeCommand = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      codeCommands: (prev.codeCommands ?? []).filter((c) => c.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const addReadLaterItem = useCallback((item: Omit<ReadLaterItem, "id" | "addedAt">) => {
+    const cleanUrl = /^https?:\/\//i.test(item.url.trim()) ? item.url.trim() : `https://${item.url.trim()}`;
+    const entry: ReadLaterItem = {
+      ...item,
+      url: cleanUrl,
+      id: `rl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      addedAt: Date.now(),
+    };
+    setStore((prev) => ({
+      ...prev,
+      readLaterItems: [entry, ...(prev.readLaterItems ?? [])],
+      lastAutoSavedAt: Date.now(),
+    }));
+    notifyStatus("Added to Read Later queue");
+  }, [notifyStatus]);
+
+  const updateReadLaterStatus = useCallback((id: string, status: ReadLaterItem["status"]) => {
+    setStore((prev) => ({
+      ...prev,
+      readLaterItems: (prev.readLaterItems ?? []).map((r) =>
+        r.id === id ? { ...r, status } : r
+      ),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteReadLaterItem = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      readLaterItems: (prev.readLaterItems ?? []).filter((r) => r.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const addDeadlineItem = useCallback((item: Omit<DeadlineItem, "id">) => {
+    const entry: DeadlineItem = {
+      ...item,
+      id: `dl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    };
+    setStore((prev) => ({
+      ...prev,
+      deadlines: [...(prev.deadlines ?? []), entry],
+      lastAutoSavedAt: Date.now(),
+    }));
+    notifyStatus(`Added deadline "${entry.title}"`);
+  }, [notifyStatus]);
+
+  const deleteDeadlineItem = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      deadlines: (prev.deadlines ?? []).filter((d) => d.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const addExpenseInvoice = useCallback((item: Omit<ExpenseInvoiceItem, "id">) => {
+    const entry: ExpenseInvoiceItem = {
+      ...item,
+      id: `fin_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    };
+    setStore((prev) => ({
+      ...prev,
+      expensesInvoices: [entry, ...(prev.expensesInvoices ?? [])],
+      lastAutoSavedAt: Date.now(),
+    }));
+    notifyStatus(`Added ${item.kind.toLowerCase()} "${entry.title}"`);
+  }, [notifyStatus]);
+
+  const toggleExpenseInvoiceStatus = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      expensesInvoices: (prev.expensesInvoices ?? []).map((x) =>
+        x.id === id
+          ? { ...x, status: x.status === "PAID" ? "PENDING" : "PAID" }
+          : x
+      ),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
+
+  const deleteExpenseInvoice = useCallback((id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      expensesInvoices: (prev.expensesInvoices ?? []).filter((x) => x.id !== id),
+      lastAutoSavedAt: Date.now(),
+    }));
+  }, []);
 
   const value: NexusContextValue = {
     currentHub,
@@ -3938,16 +6669,137 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     discoveredJobs: store.discoveredJobs,
     companyIntels: store.companyIntels,
     appliedRecords: store.appliedRecords,
+    flashcards: store.flashcards,
     lastAutoSavedAt: store.lastAutoSavedAt,
+    latexBuilderTarget,
+    openLatexResumeBuilder,
+    closeLatexResumeBuilder,
     discoverLiveJobs,
     fetchCompanyIntel,
     markDiscoveredJobApplied,
     updateAppliedRecordStatus,
     deleteAppliedRecord,
+    addInterviewRound,
+    updateInterviewRound,
+    deleteInterviewRound,
+    updateAppliedPrepSummary,
+    generateFlashcardsFromPdfNotes,
+    generateInterviewFlashcardsForRecord,
+    addCustomFlashcard,
+    reviewFlashcard,
+    deleteFlashcard,
     checkAndNotifyGmailResponses,
     exportCompletePlatformSnapshot,
+    exportCompleteWorkspaceZip,
+    dismissBackupPrompt,
+    setBackupAutoDownload,
+    simulateOverdueBackupPrompt,
     restoreCompletePlatformFromFile,
+    restoreMultipleFilesInOneArea,
+    recoverFromLocalMirror,
     resetPlatformLocalData,
+    setExtensionDockVisible,
+    setExtensionDockMinimized,
+    getExtensionSyncBundle,
+    downloadBrowserExtensionPack,
+    folderSyncName,
+    folderAutoSyncEnabled,
+    lastFolderSyncAt,
+    setFolderAutoSyncEnabled: setFolderAutoSyncEnabledState,
+    connectOsSyncFolder,
+    syncNowToOsFolder,
+    localQuota,
+    refreshLocalQuota,
+    syncSnapshotToOpfs,
+    restoreSnapshotFromOpfs,
+    exportEncryptedBackup,
+    importEncryptedBackupText,
+    exportInterviewsCalendarIcs,
+    triggerInterviewLocalNotification,
+    getRawSnapshotJsonText,
+    mergeSyncedSnapshotJson,
+    timeMachineCheckpoints,
+    refreshTimeMachineCheckpoints,
+    createTimeMachineCheckpoint,
+    restoreTimeMachineCheckpoint,
+    deleteTimeMachineCheckpointById,
+    updateAppliedRecruiterContact,
+    markAppliedFollowUpSent,
+    addVoicePracticeAttempt,
+    deleteVoicePracticeAttempt,
+    studyFocusSessions: store.studyFocusSessions,
+    addStudyFocusSession,
+    overdueFollowUpCount,
+    isCommandPaletteOpen,
+    setIsCommandPaletteOpen,
+    isQuickCaptureOpen,
+    setIsQuickCaptureOpen,
+    jobOffers: store.jobOffers,
+    upsertJobOffer,
+    deleteJobOffer,
+    dsaProblems: store.dsaProblems,
+    addDsaProblem,
+    reviewDsaProblem,
+    deleteDsaProblem,
+    scratchpadPins: store.scratchpadPins,
+    addScratchpadPin,
+    toggleScratchpadPin,
+    deleteScratchpadPin,
+    promotePinToFlashcard,
+    promotePinToProofSnippet,
+    updateKeyboardShortcut,
+    resetKeyboardShortcuts,
+    setKeyboardShortcutsEnabled,
+    dailyTasks: store.dailyTasks,
+    addDailyTask,
+    toggleDailyTask,
+    deleteDailyTask,
+    rolloverPendingTasksToToday,
+    dailyHabits: store.dailyHabits,
+    addDailyHabit,
+    toggleHabitForDate,
+    deleteDailyHabit,
+    timeBlocks: store.timeBlocks,
+    addTimeBlock,
+    deleteTimeBlock,
+    textMacros: store.textMacros,
+    addTextMacro,
+    incrementMacroUse,
+    deleteTextMacro,
+    dailyJournal: store.dailyJournal,
+    saveDailyJournalEntry,
+    morningRoutineLinks: store.morningRoutineLinks,
+    addMorningRoutineLink,
+    deleteMorningRoutineLink,
+    launchMorningRoutine,
+    isZenMode,
+    setIsZenMode,
+    moveTaskKanban,
+    recurringTemplates: store.recurringTemplates,
+    addRecurringTemplate,
+    deleteRecurringTemplate,
+    runRecurringTemplatesNow,
+    meetingNotes: store.meetingNotes,
+    addMeetingNote,
+    updateMeetingNote,
+    deleteMeetingNote,
+    convertActionItemToTask,
+    bioSignatures: store.bioSignatures,
+    upsertBioSignature,
+    codeCommands: store.codeCommands,
+    addCodeCommand,
+    deleteCodeCommand,
+    readLaterItems: store.readLaterItems,
+    addReadLaterItem,
+    updateReadLaterStatus,
+    deleteReadLaterItem,
+    deadlines: store.deadlines,
+    addDeadlineItem,
+    deleteDeadlineItem,
+    expensesInvoices: store.expensesInvoices,
+    addExpenseInvoice,
+    toggleExpenseInvoiceStatus,
+    deleteExpenseInvoice,
     toasts,
     notifyStatus,
     dismissToast,

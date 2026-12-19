@@ -134,7 +134,7 @@ export const InAppBrowserOverlay: React.FC = () => {
   const canForward = activeTab.historyIndex < activeTab.historyStack.length - 1;
   const proxyUrl = activeTab.url.startsWith("/api/dev/preview/")
     ? `${activeTab.url}?_r=${reloadNonce}`
-    : `/api/proxy?ctx=${encodeURIComponent(activeTab.cookieContextId)}&url=${encodeURIComponent(activeTab.url)}&_r=${reloadNonce}`;
+    : `/api/proxy?ctx=${encodeURIComponent(activeTab.cookieContextId)}&desktop=${activeTab.isDesktopMode ? "1" : "0"}&url=${encodeURIComponent(activeTab.url)}&_r=${reloadNonce}`;
 
   const triggerFill = (customEmail?: string, customHandle?: string) => {
     if (!iframeRef.current?.contentWindow) return;
@@ -268,11 +268,11 @@ Highlights captured for NexusDesk Reader Mode:
       )}
 
       {/* Edge-to-Edge Live Proxied Website or Reader Viewport (Always Full Screen Width) */}
-      <div className="flex-1 min-h-0 overflow-hidden flex justify-center bg-[#0E1012]">
+      <div className="flex-1 min-h-0 overflow-auto flex justify-center bg-[#0E1012]">
         <div
           className={`w-full h-full flex flex-col transition-all ${
-            activeTab.forceDark ? "invert hue-rotate-180" : ""
-          }`}
+            activeTab.isDesktopMode ? "min-w-[1080px]" : ""
+          } ${activeTab.forceDark ? "invert hue-rotate-180" : ""}`}
         >
           {readerOpen ? (
             <div
@@ -325,21 +325,33 @@ Highlights captured for NexusDesk Reader Mode:
                 </div>
               </div>
               <pre
-                style={{ fontSize: `${readerFontPx}px` }}
+                style={{ fontSize: `${Math.round(readerFontPx * (activeTab.textZoom / 100))}px` }}
                 className="font-sans whitespace-pre-wrap leading-relaxed"
               >
                 {readerArticleText}
               </pre>
             </div>
           ) : (
-            <iframe
-              key={`${activeTab.id}-${reloadNonce}`}
-              ref={iframeRef}
-              src={proxyUrl}
-              title={activeTab.title}
-              className="w-full h-full border-0 bg-white"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-            />
+            <div className="w-full h-full overflow-hidden">
+              <iframe
+                key={`${activeTab.id}-${activeTab.isDesktopMode ? "d" : "m"}-${reloadNonce}`}
+                ref={iframeRef}
+                src={proxyUrl}
+                title={activeTab.title}
+                style={
+                  activeTab.textZoom !== 100
+                    ? {
+                        width: `${Math.round(10000 / activeTab.textZoom)}%`,
+                        height: `${Math.round(10000 / activeTab.textZoom)}%`,
+                        transform: `scale(${activeTab.textZoom / 100})`,
+                        transformOrigin: "top left",
+                      }
+                    : undefined
+                }
+                className="w-full h-full border-0 bg-white"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              />
+            </div>
           )}
         </div>
       </div>

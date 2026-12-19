@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
+  Brain,
   FileUp,
+  Flame,
   Folder,
   FolderPlus,
   Pin,
@@ -16,6 +18,8 @@ import {
 } from "../../types/nexus";
 import { useNexus } from "../../context/NexusContext";
 import { renderPdfDocumentPageToCanvas } from "../../utils/pdfEngine";
+import { FlashcardsAndPrepPanel } from "./FlashcardsAndPrepPanel";
+import { FocusPomodoroPanel } from "./FocusPomodoroPanel";
 import {
   GeminiCard,
   GeminiEmptyState,
@@ -62,6 +66,7 @@ export const PdfLibraryView: React.FC = () => {
   const {
     pdfFolders,
     pdfDocuments,
+    flashcards,
     pdfSearchQuery,
     setPdfSearchQuery,
     selectedFolderId,
@@ -76,6 +81,11 @@ export const PdfLibraryView: React.FC = () => {
     deletePdfDocument,
   } = useNexus();
 
+  const [studyMode, setStudyMode] = useState<"LIBRARY" | "FLASHCARDS" | "FOCUS">("LIBRARY");
+  const dueFlashcardCount = useMemo(
+    () => flashcards.filter((c) => c.nextReviewAt <= Date.now()).length,
+    [flashcards]
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
@@ -129,12 +139,15 @@ export const PdfLibraryView: React.FC = () => {
               <input
                 ref={fileInputRef}
                 type="file"
+                multiple
                 accept="application/pdf"
                 className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void importPdfFile(file);
+                onChange={async (e) => {
+                  const files = Array.from(e.target.files ?? []);
                   e.currentTarget.value = "";
+                  for (const file of files) {
+                    await importPdfFile(file);
+                  }
                 }}
               />
               <OrvionCapsuleButton
@@ -155,8 +168,34 @@ export const PdfLibraryView: React.FC = () => {
           <OrvionRatioBarRow label="Pinned" percent={pinnedPct} highlightLime />
           <OrvionRatioBarRow label="In Progress" percent={annotatedPct} />
         </div>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <GeminiFilterPill
+            label={`PDF Library (${pdfDocuments.length})`}
+            leadingIcon={<BookOpen className="w-3 h-3" />}
+            selected={studyMode === "LIBRARY"}
+            onClick={() => setStudyMode("LIBRARY")}
+          />
+          <GeminiFilterPill
+            label={`Spaced-Repetition Flashcards (${dueFlashcardCount} due)`}
+            leadingIcon={<Brain className="w-3 h-3" />}
+            selected={studyMode === "FLASHCARDS"}
+            onClick={() => setStudyMode("FLASHCARDS")}
+          />
+          <GeminiFilterPill
+            label="Focus Timer & Streaks"
+            leadingIcon={<Flame className="w-3 h-3" />}
+            selected={studyMode === "FOCUS"}
+            onClick={() => setStudyMode("FOCUS")}
+          />
+        </div>
       </GeminiCard>
 
+      {studyMode === "FLASHCARDS" ? (
+        <FlashcardsAndPrepPanel />
+      ) : studyMode === "FOCUS" ? (
+        <FocusPomodoroPanel />
+      ) : (
+        <>
       <div className="flex flex-wrap items-center gap-2">
         <GeminiSearchBar
           query={pdfSearchQuery}
@@ -286,6 +325,8 @@ export const PdfLibraryView: React.FC = () => {
             );
           })}
         </div>
+      )}
+        </>
       )}
 
       {/* Create Folder Modal */}

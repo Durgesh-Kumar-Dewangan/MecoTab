@@ -284,6 +284,7 @@ async function startServer() {
   app.all("/api/proxy", async (req, res) => {
     const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
     const ctxId = typeof req.query.ctx === "string" ? req.query.ctx.trim() || "default" : "default";
+    const isDesktopUa = req.query.desktop === "1";
 
     if (!rawUrl) {
       res.status(400).send("Missing url parameter");
@@ -305,12 +306,15 @@ async function startServer() {
 
     try {
       const cookieHeader = getContextCookiesHeader(ctxId, parsedUrl.hostname);
+      const desktopUa =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+      const mobileUa =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
       const upstreamRes = await fetch(parsedUrl.toString(), {
         method: req.method === "POST" ? "POST" : "GET",
         redirect: "follow",
         headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          "User-Agent": isDesktopUa ? desktopUa : mobileUa,
           Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
           "Accept-Language": "en-US,en;q=0.9",
           ...(cookieHeader ? { Cookie: cookieHeader } : {}),

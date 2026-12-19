@@ -572,6 +572,13 @@ export interface CredentialsAndSettingsState {
   notifyCodingDev: boolean;
   browserAdBlockEnabled: boolean;
   warmWebViewLimit: number;
+  lastBackupExportedAt?: number;
+  backupPromptDismissedAt?: number;
+  backupAutoDownloadEnabled?: boolean;
+  extensionDockVisible?: boolean;
+  extensionDockMinimized?: boolean;
+  keyboardShortcutsEnabled?: boolean;
+  keyboardShortcuts?: Record<string, string>;
 }
 
 export interface AutofillFieldPreview {
@@ -684,6 +691,79 @@ export interface CompanyIntelProfile {
   fetchedAt: number;
 }
 
+export type InterviewRoundStatus =
+  | "UPCOMING"
+  | "COMPLETED"
+  | "PASSED"
+  | "PENDING_RESULT";
+
+export type InterviewRoundType =
+  | "OA / Coding"
+  | "Technical"
+  | "System Design"
+  | "Hiring Manager"
+  | "HR / Behavioral";
+
+export interface InterviewRoundItem {
+  id: string;
+  roundName: string;
+  roundType: InterviewRoundType;
+  status: InterviewRoundStatus;
+  scheduledDate: string;
+  prepNotes: string;
+  questionsAsked: string;
+}
+
+export interface StudyFlashcard {
+  id: string;
+  sourceType: "PDF_BOOKMARK" | "PDF_NOTE" | "INTERVIEW_PREP" | "CUSTOM";
+  sourcePdfId?: string;
+  sourceLabel: string;
+  tagsCsv: string;
+  front: string;
+  back: string;
+  intervalDays: number;
+  easeFactor: number;
+  repetitions: number;
+  nextReviewAt: number;
+  lastReviewedAt?: number;
+  createdAt: number;
+}
+
+export interface RecruiterContact {
+  name: string;
+  email: string;
+  linkedinUrl: string;
+  referralName?: string;
+  lastContactedAt?: number;
+  followUpNotes?: string;
+}
+
+export interface VoicePracticeAttempt {
+  id: string;
+  prompt: string;
+  transcript: string;
+  durationSec: number;
+  wordCount: number;
+  wpm: number;
+  fillerCount: number;
+  fillerWordsFound: string[];
+  starScore: number;
+  keywordScore: number;
+  overallScore: number;
+  feedback: string;
+  practicedAt: number;
+}
+
+export interface StudyFocusSession {
+  id: string;
+  targetType: "PDF" | "FLASHCARDS" | "CODING" | "INTERVIEW";
+  targetLabel: string;
+  minutes: number;
+  completedAt: number;
+  dateKey: string; // YYYY-MM-DD
+}
+
 export interface AppliedJobRecord {
   id: string;
   jobId?: string;
@@ -706,5 +786,184 @@ export interface AppliedJobRecord {
   responseSnippet?: string;
   matchedThreadId?: string;
   notifiedAt?: number;
+  interviewRounds?: InterviewRoundItem[];
+  prepSummary?: string;
+  recruiterContact?: RecruiterContact;
+  voicePracticeAttempts?: VoicePracticeAttempt[];
 }
 
+export interface JobOfferComparisonItem {
+  id: string;
+  company: string;
+  role: string;
+  location: string;
+  currency: "USD" | "INR" | "EUR" | "GBP";
+  baseSalary: number;
+  annualBonus: number;
+  equityAnnual: number;
+  signOnBonus: number;
+  remoteSavingsAnnual: number;
+  colIndex: number; // 100 = baseline
+  taxRatePct: number;
+  workLifeScore: number; // 1-10
+  growthScore: number; // 1-10
+  learningScore: number; // 1-10
+  notes?: string;
+  createdAt: number;
+}
+
+export type DsaDifficulty = "Easy" | "Medium" | "Hard";
+
+export interface DsaProblemItem {
+  id: string;
+  title: string;
+  platform: string;
+  pattern: string;
+  difficulty: DsaDifficulty;
+  url?: string;
+  timeComplexity?: string;
+  spaceComplexity?: string;
+  mistakeNotes?: string;
+  confidence: 1 | 2 | 3 | 4 | 5;
+  reviewCount: number;
+  lastReviewedAt: number;
+  nextReviewAt: number;
+  createdAt: number;
+}
+
+export type ScratchpadPinTag = "LINK" | "SNIPPET" | "THOUGHT" | "INTERVIEW";
+
+export interface ScratchpadPinItem {
+  id: string;
+  content: string;
+  tag: ScratchpadPinTag;
+  pinned?: boolean;
+  createdAt: number;
+}
+
+export interface DailyTaskItem {
+  id: string;
+  title: string;
+  priority: "TOP3" | "NORMAL";
+  done: boolean;
+  dateKey: string; // YYYY-MM-DD
+  category: "APPLY" | "STUDY" | "CODE" | "ADMIN" | "PERSONAL";
+  kanbanStatus?: "BACKLOG" | "THIS_WEEK" | "TODAY" | "WAITING" | "DONE";
+  createdAt: number;
+}
+
+export interface DailyHabitItem {
+  id: string;
+  name: string;
+  targetLabel: string;
+  completedDates: string[]; // YYYY-MM-DD[]
+}
+
+export interface TimeBlockItem {
+  id: string;
+  dateKey: string; // YYYY-MM-DD
+  startHour: number; // e.g. 9
+  durationHours: number; // e.g. 1.5
+  title: string;
+  category: "DEEP_WORK" | "APPLY" | "STUDY" | "INTERVIEW" | "BREAK" | "ADMIN";
+}
+
+export interface TextMacroItem {
+  id: string;
+  trigger: string; // e.g. /intro
+  title: string;
+  body: string;
+  category: "EMAIL" | "LINKEDIN" | "APPLY" | "CODE" | "GENERAL";
+  useCount: number;
+}
+
+export interface DailyJournalEntry {
+  dateKey: string; // YYYY-MM-DD
+  wins: string;
+  blockers: string;
+  tomorrowFocus: string;
+  mood: "GREAT" | "GOOD" | "OKAY" | "TIRED";
+  updatedAt: number;
+}
+
+export interface MorningRoutineLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export interface RecurringTaskTemplate {
+  id: string;
+  title: string;
+  cadence: "DAILY" | "WEEKLY_MON" | "WEEKLY_FRI" | "MONTHLY_1";
+  category: DailyTaskItem["category"];
+  priority: DailyTaskItem["priority"];
+  lastGeneratedDateKey?: string;
+}
+
+export interface MeetingActionItem {
+  id: string;
+  text: string;
+  done: boolean;
+  convertedToTask?: boolean;
+}
+
+export interface MeetingNoteItem {
+  id: string;
+  templateType: "RECRUITER" | "TECHNICAL" | "ONE_ON_ONE" | "CLIENT";
+  title: string;
+  dateKey: string;
+  attendees: string;
+  notes: string;
+  actionItems: MeetingActionItem[];
+  createdAt: number;
+}
+
+export interface BioSignatureItem {
+  id: string;
+  persona: "JOB_SEEKER" | "FREELANCER" | "OPEN_SOURCE" | "ACADEMIC";
+  label: string;
+  shortBio: string;
+  longBio: string;
+  emailSignature: string;
+}
+
+export interface CodeSnippetCommand {
+  id: string;
+  title: string;
+  category: "GIT" | "DOCKER" | "NPM" | "SQL" | "FFMPEG" | "SHELL";
+  command: string;
+  tagsCsv: string;
+  description?: string;
+}
+
+export interface ReadLaterItem {
+  id: string;
+  title: string;
+  url: string;
+  estMinutes: number;
+  tagsCsv: string;
+  status: "TO_READ" | "READING" | "ARCHIVED";
+  addedAt: number;
+}
+
+export interface DeadlineItem {
+  id: string;
+  title: string;
+  category: "VISA_ID" | "CERT" | "HACKATHON" | "APPLICATION" | "OTHER";
+  dueDate: string; // YYYY-MM-DD
+  notes?: string;
+}
+
+export interface ExpenseInvoiceItem {
+  id: string;
+  kind: "EXPENSE" | "INVOICE";
+  title: string;
+  clientOrVendor: string;
+  amount: number;
+  currency: "USD" | "INR" | "EUR" | "GBP";
+  date: string; // YYYY-MM-DD
+  category: string;
+  status: "PAID" | "PENDING" | "RECURRING";
+  notes?: string;
+}

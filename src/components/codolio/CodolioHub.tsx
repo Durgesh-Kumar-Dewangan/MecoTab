@@ -44,13 +44,14 @@ import {
 } from "../BrandAndPrimitives";
 import { PlatformManagerModal } from "../workspace/PlatformManagerModal";
 import { FullAutofillModal } from "../workspace/FullAutofillModal";
+import { DsaTrackerPanel } from "./DsaTrackerPanel";
 import {
   exportFolderAsZip,
   exportSavedFileAsPdf,
   exportSingleFileAsZip,
 } from "../../utils/zipExporter";
 
-type DevTab = "CODING" | "LANGUAGES_FOLDERS" | "BOOKS";
+type DevTab = "CODING" | "LANGUAGES_FOLDERS" | "BOOKS" | "DSA_TRACKER";
 
 export const CodolioHub: React.FC = () => {
   const {
@@ -61,6 +62,7 @@ export const CodolioHub: React.FC = () => {
     languageBooks,
     customBookTabs,
     devFolders,
+    dsaProblems,
     syncCodingPlatform,
     promoteCodingPlatformToProof,
     openInAppTab,
@@ -404,6 +406,11 @@ export const CodolioHub: React.FC = () => {
           label={`Books & Custom Tabs (${languageBooks.length})`}
           selected={devTab === "BOOKS"}
           onClick={() => setDevTab("BOOKS")}
+        />
+        <GeminiFilterPill
+          label={`DSA Tracker (${dsaProblems.length})`}
+          selected={devTab === "DSA_TRACKER"}
+          onClick={() => setDevTab("DSA_TRACKER")}
         />
       </div>
 
@@ -1811,6 +1818,8 @@ export const CodolioHub: React.FC = () => {
           </div>
         </div>
       )}
+
+      {devTab === "DSA_TRACKER" && <DsaTrackerPanel />}
 
       {/* Modals */}
       {(showAddSiteModal || editingSite) && (

@@ -1,13 +1,17 @@
 import React, { useMemo, useRef, useState } from "react";
 import {
+  BarChart3,
   BellRing,
+  Brain,
   Building2,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   Compass,
   ExternalLink,
+  FileCode2,
   FileDown,
   Globe,
   Layers,
@@ -15,12 +19,16 @@ import {
   MapPin,
   Maximize2,
   Package,
+  Plus,
   RefreshCw,
+  Scale,
   Search,
+  Send,
   ShieldCheck,
   Sparkles,
   Trash2,
   TrendingUp,
+  UserCheck,
   Wand2,
 } from "lucide-react";
 import { useNexus } from "../../context/NexusContext";
@@ -29,11 +37,20 @@ import {
   AppliedResponseStatus,
   CompensationType,
   DiscoveredJobItem,
+  InterviewRoundStatus,
+  InterviewRoundType,
 } from "../../types/nexus";
 import {
   exportAppliedJobsAnalysisPdf,
   exportAppliedJobsLogPdf,
 } from "../../utils/jobAppliedExport";
+import { FlashcardsAndPrepPanel } from "../pdf/FlashcardsAndPrepPanel";
+import { AtsSkillGapHeatmap } from "./AtsSkillGapHeatmap";
+import { VoiceMockInterviewer } from "./VoiceMockInterviewer";
+import { getFollowUpCadenceStatus, RecruiterCrmPanel } from "./RecruiterCrmPanel";
+import { OfferComparisonPanel } from "./OfferComparisonPanel";
+import { ApplicationAnalyticsPanel } from "./ApplicationAnalyticsPanel";
+import { ColdOutreachGenerator } from "./ColdOutreachGenerator";
 import {
   GeminiCard,
   GeminiEmptyState,
@@ -44,7 +61,30 @@ import {
   OrvionCapsuleButton,
 } from "../BrandAndPrimitives";
 
-type JobScoutSubTab = "SEARCH_APPLY" | "COMPANY_INTEL" | "APPLIED_RECORDS";
+type JobScoutSubTab =
+  | "SEARCH_APPLY"
+  | "COMPANY_INTEL"
+  | "APPLIED_RECORDS"
+  | "INTERVIEW_PREP"
+  | "ATS_HEATMAP"
+  | "ANALYTICS"
+  | "OFFERS"
+  | "OUTREACH";
+
+const ROUND_TYPE_OPTIONS: InterviewRoundType[] = [
+  "OA / Coding",
+  "Technical",
+  "System Design",
+  "Hiring Manager",
+  "HR / Behavioral",
+];
+
+const ROUND_STATUS_OPTIONS: InterviewRoundStatus[] = [
+  "UPCOMING",
+  "PENDING_RESULT",
+  "COMPLETED",
+  "PASSED",
+];
 
 const RESPONSE_STATUS_OPTIONS: AppliedResponseStatus[] = [
   "APPLIED",
@@ -66,18 +106,27 @@ export const JobScoutHub: React.FC = () => {
     discoveredJobs,
     companyIntels,
     appliedRecords,
+    flashcards,
     discoverLiveJobs,
     fetchCompanyIntel,
     markDiscoveredJobApplied,
     updateAppliedRecordStatus,
     deleteAppliedRecord,
+    addInterviewRound,
+    updateInterviewRound,
+    deleteInterviewRound,
+    updateAppliedPrepSummary,
+    generateInterviewFlashcardsForRecord,
+    openLatexResumeBuilder,
     checkAndNotifyGmailResponses,
     buildAutofillMessagePayload,
     openInAppTab,
+    overdueFollowUpCount,
     notifyStatus,
   } = useNexus();
 
   const [subTab, setSubTab] = useState<JobScoutSubTab>("SEARCH_APPLY");
+  const [expandedCrmRecordId, setExpandedCrmRecordId] = useState<string | null>(null);
 
   // Sub-tab 1: Search & Sequential Mini-Browser Apply State
   const [keyword, setKeyword] = useState("Android & Full-Stack Engineer");
@@ -109,6 +158,36 @@ export const JobScoutHub: React.FC = () => {
   const [showPasteReply, setShowPasteReply] = useState(false);
   const [pastedReplyText, setPastedReplyText] = useState("");
   const [pastedCompanyHint, setPastedCompanyHint] = useState("");
+
+  // Sub-tab 4: Interview Prep & Company Rounds State
+  const [selectedPrepRecordId, setSelectedPrepRecordId] = useState<string | null>(null);
+  const [showAddRoundForm, setShowAddRoundForm] = useState(false);
+  const [newRoundName, setNewRoundName] = useState("");
+  const [newRoundType, setNewRoundType] = useState<InterviewRoundType>("Technical");
+  const [newRoundDate, setNewRoundDate] = useState("");
+  const [newRoundNotes, setNewRoundNotes] = useState("");
+  const [newRoundQuestions, setNewRoundQuestions] = useState("");
+  const [isGeneratingRoleCards, setIsGeneratingRoleCards] = useState(false);
+
+  const totalInterviewRounds = useMemo(
+    () =>
+      appliedRecords.reduce(
+        (acc, rec) => acc + (rec.interviewRounds?.length ?? 0),
+        0
+      ),
+    [appliedRecords]
+  );
+
+  const activePrepRecord = useMemo(() => {
+    if (appliedRecords.length === 0) return null;
+    if (selectedPrepRecordId) {
+      return (
+        appliedRecords.find((r) => r.id === selectedPrepRecordId) ??
+        appliedRecords[0]
+      );
+    }
+    return appliedRecords[0];
+  }, [appliedRecords, selectedPrepRecordId]);
 
   const activeJob: DiscoveredJobItem | null =
     discoveredJobs.length > 0
@@ -268,6 +347,76 @@ export const JobScoutHub: React.FC = () => {
             >
               <ClipboardCheck className="w-3.5 h-3.5" />
               <span>Applied & PDF ({appliedRecords.length})</span>
+              {overdueFollowUpCount > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-amber-500 text-[#111315] text-[10px] font-bold leading-none">
+                  {overdueFollowUpCount} due
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab("INTERVIEW_PREP")}
+              className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[12px] font-medium cursor-pointer transition-colors ${
+                subTab === "INTERVIEW_PREP"
+                  ? "bg-[#C6F432] text-[#111315] font-semibold"
+                  : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA] border border-[#E0E3E6] dark:border-[#2B313A]"
+              }`}
+            >
+              <Brain className="w-3.5 h-3.5" />
+              <span>Interview Prep ({totalInterviewRounds} • {flashcards.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab("ATS_HEATMAP")}
+              className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[12px] font-medium cursor-pointer transition-colors ${
+                subTab === "ATS_HEATMAP"
+                  ? "bg-[#C6F432] text-[#111315] font-semibold"
+                  : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA] border border-[#E0E3E6] dark:border-[#2B313A]"
+              }`}
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>ATS & Skill Gap</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab("ANALYTICS")}
+              className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[12px] font-medium cursor-pointer transition-colors ${
+                subTab === "ANALYTICS"
+                  ? "bg-[#C6F432] text-[#111315] font-semibold"
+                  : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA] border border-[#E0E3E6] dark:border-[#2B313A]"
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Analytics</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab("OFFERS")}
+              className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[12px] font-medium cursor-pointer transition-colors ${
+                subTab === "OFFERS"
+                  ? "bg-[#C6F432] text-[#111315] font-semibold"
+                  : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA] border border-[#E0E3E6] dark:border-[#2B313A]"
+              }`}
+            >
+              <Scale className="w-3.5 h-3.5" />
+              <span>Offers</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab("OUTREACH")}
+              className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[12px] font-medium cursor-pointer transition-colors ${
+                subTab === "OUTREACH"
+                  ? "bg-[#C6F432] text-[#111315] font-semibold"
+                  : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA] border border-[#E0E3E6] dark:border-[#2B313A]"
+              }`}
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Outreach</span>
             </button>
           </div>
         </div>
@@ -490,6 +639,17 @@ export const JobScoutHub: React.FC = () => {
                         onClick={handleMiniAutofill}
                       />
                       <OrvionCapsuleButton
+                        label="LaTeX Resume"
+                        leadingIcon={<FileCode2 className="w-3.5 h-3.5" />}
+                        onClick={() =>
+                          openLatexResumeBuilder({
+                            targetRole: activeJob.title,
+                            targetCompany: activeJob.company,
+                            jobDescription: activeJob.summary,
+                          })
+                        }
+                      />
+                      <OrvionCapsuleButton
                         label="Fullscreen Browser"
                         leadingIcon={<Maximize2 className="w-3.5 h-3.5" />}
                         onClick={() =>
@@ -512,13 +672,13 @@ export const JobScoutHub: React.FC = () => {
                       </a>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                       <input
                         type="text"
                         value={applyNote}
                         onChange={(e) => setApplyNote(e.target.value)}
                         placeholder="Optional apply note..."
-                        className="h-9 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] px-3 text-[12px] w-44"
+                        className="h-9 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] px-3 text-[12px] w-full sm:w-44"
                       />
                       <OrvionCapsuleButton
                         label="Mark Applied & Save Record"
@@ -548,7 +708,7 @@ export const JobScoutHub: React.FC = () => {
                       </button>
                     </div>
                     {showMiniBrowser && (
-                      <div className="rounded-2xl overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-[#0E1012] h-[420px]">
+                      <div className="rounded-2xl overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-[#0E1012] h-[300px] sm:h-[420px]">
                         <iframe
                           ref={miniIframeRef}
                           key={activeJob.id}
@@ -583,7 +743,7 @@ export const JobScoutHub: React.FC = () => {
                   className="w-full h-10 rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 text-[13px]"
                 />
               </div>
-              <div className="w-48 space-y-1">
+              <div className="w-full sm:w-48 space-y-1">
                 <label className="text-[11px] font-medium text-[#757B82] dark:text-[#98A0AA]">
                   Domain Hint (optional)
                 </label>
@@ -1061,73 +1221,479 @@ export const JobScoutHub: React.FC = () => {
                   </span>
                 </div>
 
-                {recs.map((rec) => (
-                  <GeminiCard key={rec.id} className="space-y-2">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <GeminiPill text={rec.dateLabel} />
-                          <GeminiPill text={rec.compensationType} tone="lime" />
-                          <GeminiPill text={rec.roleType} />
-                          <GeminiPill text={`${rec.genuinenessScore}% Genuine`} />
+                {recs.map((rec) => {
+                  const crmCadence = getFollowUpCadenceStatus(rec);
+                  const isCrmOpen = expandedCrmRecordId === rec.id;
+                  return (
+                    <GeminiCard key={rec.id} className="space-y-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <GeminiPill text={rec.dateLabel} />
+                            <GeminiPill text={rec.compensationType} tone="lime" />
+                            <GeminiPill text={rec.roleType} />
+                            <GeminiPill text={`${rec.genuinenessScore}% Genuine`} />
+                            {crmCadence.label && (
+                              <GeminiPill text={crmCadence.label} tone={crmCadence.tone} />
+                            )}
+                          </div>
+                          <h4 className="text-[15px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
+                            {rec.title}
+                          </h4>
+                          <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleOpenCompanyDossier(rec.company, rec.companyDomain)
+                              }
+                              className="font-semibold text-[#111315] dark:text-[#C6F432] underline cursor-pointer"
+                            >
+                              {rec.company}
+                            </button>{" "}
+                            • {rec.platformName} • {rec.stipendOrSalary} • {rec.location}
+                          </p>
+                          {rec.responseSnippet && (
+                            <p className="text-[11px] text-[#10B981] font-medium">
+                              Response Trace: {rec.responseSnippet}
+                            </p>
+                          )}
                         </div>
-                        <h4 className="text-[15px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
-                          {rec.title}
-                        </h4>
-                        <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() =>
-                              void handleOpenCompanyDossier(rec.company, rec.companyDomain)
+                              setExpandedCrmRecordId((prev) =>
+                                prev === rec.id ? null : rec.id
+                              )
                             }
-                            className="font-semibold text-[#111315] dark:text-[#C6F432] underline cursor-pointer"
+                            title="Recruiter CRM & Follow-Up Cadence"
+                            className={`h-8 px-2.5 rounded-full border text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                              isCrmOpen
+                                ? "border-[#C6F432] bg-[#C6F432]/20 text-[#111315] dark:text-[#C6F432]"
+                                : "border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] hover:border-[#C6F432]"
+                            }`}
                           >
-                            {rec.company}
-                          </button>{" "}
-                          • {rec.platformName} • {rec.stipendOrSalary} • {rec.location}
-                        </p>
-                        {rec.responseSnippet && (
-                          <p className="text-[11px] text-[#10B981] font-medium">
-                            Response Trace: {rec.responseSnippet}
-                          </p>
-                        )}
+                            <UserCheck className="w-3 h-3" />
+                            <span>CRM</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openLatexResumeBuilder({
+                                targetRole: rec.title,
+                                targetCompany: rec.company,
+                                jobDescription: rec.notes,
+                              })
+                            }
+                            title="Tailor LaTeX Resume PDF"
+                            className="h-8 px-2.5 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:border-[#C6F432]"
+                          >
+                            <FileCode2 className="w-3 h-3" />
+                            <span>LaTeX</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedPrepRecordId(rec.id);
+                              setSubTab("INTERVIEW_PREP");
+                            }}
+                            title="Open Company Interview Rounds"
+                            className="h-8 px-2.5 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:border-[#C6F432]"
+                          >
+                            <Brain className="w-3 h-3" />
+                            <span>Prep ({rec.interviewRounds?.length ?? 0})</span>
+                          </button>
+                          <select
+                            aria-label="Response status"
+                            value={rec.responseStatus}
+                            onChange={(e) =>
+                              updateAppliedRecordStatus(
+                                rec.id,
+                                e.target.value as AppliedResponseStatus
+                              )
+                            }
+                            className="h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] px-2.5 text-[11px] font-semibold"
+                          >
+                            {RESPONSE_STATUS_OPTIONS.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => deleteAppliedRecord(rec.id)}
+                            title="Delete applied record"
+                            className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center text-[#757B82] hover:text-red-500 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <select
-                          aria-label="Response status"
-                          value={rec.responseStatus}
-                          onChange={(e) =>
-                            updateAppliedRecordStatus(
-                              rec.id,
-                              e.target.value as AppliedResponseStatus
-                            )
-                          }
-                          className="h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] px-2.5 text-[11px] font-semibold"
-                        >
-                          {RESPONSE_STATUS_OPTIONS.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => deleteAppliedRecord(rec.id)}
-                          title="Delete applied record"
-                          className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center text-[#757B82] hover:text-red-500 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </GeminiCard>
-                ))}
+                      {isCrmOpen && <RecruiterCrmPanel record={rec} />}
+                    </GeminiCard>
+                  );
+                })}
               </div>
             ))
           )}
         </div>
       )}
+
+      {/* SUB-TAB 4: COMPANY-SPECIFIC INTERVIEW ROUNDS & SPACED-REPETITION FLASHCARDS */}
+      {subTab === "INTERVIEW_PREP" && (
+        <div className="space-y-4">
+          <GeminiCard className="space-y-3">
+            <GeminiSectionHeader
+              title="Applied Job Interview Rounds & Prep Notes"
+              subtitle="Pair every applied application with structured interview stages, round prep notes, and tailored flashcards"
+              trailing={
+                activePrepRecord ? (
+                  <div className="flex flex-wrap gap-2">
+                    <OrvionCapsuleButton
+                      label={
+                        isGeneratingRoleCards
+                          ? "Generating..."
+                          : "Generate Role Flashcards"
+                      }
+                      limeFill
+                      disabled={isGeneratingRoleCards}
+                      leadingIcon={<Sparkles className="w-3.5 h-3.5" />}
+                      onClick={async () => {
+                        setIsGeneratingRoleCards(true);
+                        try {
+                          await generateInterviewFlashcardsForRecord(
+                            activePrepRecord.id
+                          );
+                        } finally {
+                          setIsGeneratingRoleCards(false);
+                        }
+                      }}
+                    />
+                    <OrvionCapsuleButton
+                      label="Tailor LaTeX Resume PDF"
+                      filledDark
+                      leadingIcon={<FileCode2 className="w-3.5 h-3.5" />}
+                      onClick={() =>
+                        openLatexResumeBuilder({
+                          targetRole: activePrepRecord.title,
+                          targetCompany: activePrepRecord.company,
+                          jobDescription:
+                            activePrepRecord.prepSummary ||
+                            activePrepRecord.notes,
+                        })
+                      }
+                    />
+                  </div>
+                ) : undefined
+              }
+            />
+
+            {appliedRecords.length === 0 ? (
+              <GeminiEmptyState
+                icon={<Brain className="w-5 h-5" />}
+                title="No Applied Roles Yet"
+                message="Mark any discovered job as Applied first to pair it with company-specific interview rounds and prep notes."
+              />
+            ) : (
+              <>
+                {/* Role Selector Pills */}
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {appliedRecords.map((rec) => {
+                    const isSelected = activePrepRecord?.id === rec.id;
+                    const roundsCount = rec.interviewRounds?.length ?? 0;
+                    return (
+                      <button
+                        key={rec.id}
+                        type="button"
+                        onClick={() => setSelectedPrepRecordId(rec.id)}
+                        className={`shrink-0 rounded-2xl px-3.5 py-2 border text-left transition-colors cursor-pointer min-w-[180px] max-w-[240px] ${
+                          isSelected
+                            ? "bg-[#111315] text-white dark:bg-white dark:text-[#111315] border-transparent"
+                            : "bg-[#F6F7F7] dark:bg-[#1D2126] border-[#E0E3E6] dark:border-[#2B313A]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
+                          <span className="truncate">{rec.company}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full ${
+                              isSelected
+                                ? "bg-[#C6F432] text-[#111315]"
+                                : "bg-white dark:bg-[#16191D]"
+                            }`}
+                          >
+                            {roundsCount} Rounds
+                          </span>
+                        </div>
+                        <p className="text-[12px] font-semibold truncate mt-0.5">
+                          {rec.title}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activePrepRecord && (
+                  <div className="space-y-3 pt-2 border-t border-[#E0E3E6] dark:border-[#2B313A]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <GeminiPill
+                            text={activePrepRecord.company}
+                            tone="lime"
+                          />
+                          <GeminiPill text={activePrepRecord.responseStatus} />
+                          <GeminiPill text={activePrepRecord.roleType} />
+                        </div>
+                        <h3 className="text-[16px] font-semibold mt-1 text-[#111315] dark:text-[#F3F5F7]">
+                          {activePrepRecord.title}
+                        </h3>
+                      </div>
+
+                      <OrvionCapsuleButton
+                        label={
+                          showAddRoundForm ? "Close Form" : "Add Interview Round"
+                        }
+                        limeFill={!showAddRoundForm}
+                        leadingIcon={<Plus className="w-3.5 h-3.5" />}
+                        onClick={() => setShowAddRoundForm((v) => !v)}
+                      />
+                    </div>
+
+                    {/* Editable Overall Role Prep Summary */}
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-[#757B82] dark:text-[#98A0AA]">
+                        Company-Specific Strategy & Prep Summary
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={activePrepRecord.prepSummary ?? ""}
+                        onChange={(e) =>
+                          updateAppliedPrepSummary(
+                            activePrepRecord.id,
+                            e.target.value
+                          )
+                        }
+                        placeholder="Key architecture topics, recruiter tips, STAR stories, and tech focus areas for this company..."
+                        className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] px-3 py-2 text-[12px]"
+                      />
+                    </div>
+
+                    {/* Add Interview Round Inline Form */}
+                    {showAddRoundForm && (
+                      <div className="rounded-2xl bg-[#F6F7F7] dark:bg-[#1D2126] border border-[#E0E3E6] dark:border-[#2B313A] p-3.5 space-y-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            value={newRoundName}
+                            onChange={(e) => setNewRoundName(e.target.value)}
+                            placeholder="Round Name (e.g. Round 2: Architecture)"
+                            className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-2 text-[12px]"
+                          />
+                          <select
+                            aria-label="Interview round type"
+                            value={newRoundType}
+                            onChange={(e) =>
+                              setNewRoundType(
+                                e.target.value as InterviewRoundType
+                              )
+                            }
+                            className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-2 text-[12px]"
+                          >
+                            {ROUND_TYPE_OPTIONS.map((rt) => (
+                              <option key={rt} value={rt}>
+                                {rt}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            value={newRoundDate}
+                            onChange={(e) => setNewRoundDate(e.target.value)}
+                            placeholder="Date/Time (e.g. Dec 22, 2:00 PM)"
+                            className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-2 text-[12px]"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <textarea
+                            rows={2}
+                            value={newRoundNotes}
+                            onChange={(e) => setNewRoundNotes(e.target.value)}
+                            placeholder="Prep notes & study topics for this round..."
+                            className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-2 text-[12px]"
+                          />
+                          <textarea
+                            rows={2}
+                            value={newRoundQuestions}
+                            onChange={(e) =>
+                              setNewRoundQuestions(e.target.value)
+                            }
+                            placeholder="Questions asked / expected prompts..."
+                            className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-2 text-[12px]"
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <OrvionCapsuleButton
+                            label="Save Round"
+                            limeFill
+                            onClick={() => {
+                              if (!newRoundName.trim()) {
+                                notifyStatus("Enter a round name first");
+                                return;
+                              }
+                              addInterviewRound(activePrepRecord.id, {
+                                roundName: newRoundName.trim(),
+                                roundType: newRoundType,
+                                status: "UPCOMING",
+                                scheduledDate:
+                                  newRoundDate.trim() || "TBD",
+                                prepNotes: newRoundNotes.trim(),
+                                questionsAsked: newRoundQuestions.trim(),
+                              });
+                              setNewRoundName("");
+                              setNewRoundDate("");
+                              setNewRoundNotes("");
+                              setNewRoundQuestions("");
+                              setShowAddRoundForm(false);
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Paired Interview Rounds List */}
+                    {(activePrepRecord.interviewRounds?.length ?? 0) === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-[#E0E3E6] dark:border-[#2B313A] p-4 text-center text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+                        No interview rounds paired with {activePrepRecord.company} yet. Click "Add Interview Round" above to map OA, Technical, System Design, or HR stages.
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {(activePrepRecord.interviewRounds ?? []).map((rd) => (
+                          <div
+                            key={rd.id}
+                            className="rounded-2xl border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] p-3.5 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <GeminiPill text={rd.roundType} tone="lime" />
+                                <span className="text-[13px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
+                                  {rd.roundName}
+                                </span>
+                                {rd.scheduledDate && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] text-[#757B82] dark:text-[#98A0AA]">
+                                    <Calendar className="w-3 h-3" />
+                                    {rd.scheduledDate}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  aria-label="Round status"
+                                  value={rd.status}
+                                  onChange={(e) =>
+                                    updateInterviewRound(
+                                      activePrepRecord.id,
+                                      rd.id,
+                                      {
+                                        status: e.target
+                                          .value as InterviewRoundStatus,
+                                      }
+                                    )
+                                  }
+                                  className="h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-2.5 text-[11px] font-semibold"
+                                >
+                                  {ROUND_STATUS_OPTIONS.map((st) => (
+                                    <option key={st} value={st}>
+                                      {st.replace("_", " ")}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  title="Delete interview round"
+                                  onClick={() =>
+                                    deleteInterviewRound(
+                                      activePrepRecord.id,
+                                      rd.id
+                                    )
+                                  }
+                                  className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] flex items-center justify-center text-[#757B82] hover:text-red-500 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="space-y-1">
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#757B82]">
+                                  Prep Notes
+                                </span>
+                                <textarea
+                                  rows={2}
+                                  value={rd.prepNotes}
+                                  onChange={(e) =>
+                                    updateInterviewRound(
+                                      activePrepRecord.id,
+                                      rd.id,
+                                      { prepNotes: e.target.value }
+                                    )
+                                  }
+                                  className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-2.5 py-1.5 text-[11px]"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#757B82]">
+                                  Questions Asked / Prompts
+                                </span>
+                                <textarea
+                                  rows={2}
+                                  value={rd.questionsAsked}
+                                  onChange={(e) =>
+                                    updateInterviewRound(
+                                      activePrepRecord.id,
+                                      rd.id,
+                                      { questionsAsked: e.target.value }
+                                    )
+                                  }
+                                  className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-2.5 py-1.5 text-[11px]"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </GeminiCard>
+
+          {activePrepRecord && (
+            <VoiceMockInterviewer record={activePrepRecord} />
+          )}
+
+          <FlashcardsAndPrepPanel
+            compactTitle="Interview & Study Spaced-Repetition Deck"
+            initialFilter="INTERVIEW"
+          />
+        </div>
+      )}
+
+      {/* SUB-TAB 5: JD SKILL-GAP & ATS KEYWORD HEATMAP */}
+      {subTab === "ATS_HEATMAP" && <AtsSkillGapHeatmap />}
+
+      {/* SUB-TAB 6: APPLICATION FUNNEL & PLATFORM ANALYTICS */}
+      {subTab === "ANALYTICS" && <ApplicationAnalyticsPanel />}
+
+      {/* SUB-TAB 7: OFFER COMPARISON & TAKE-HOME CALCULATOR */}
+      {subTab === "OFFERS" && <OfferComparisonPanel />}
+
+      {/* SUB-TAB 8: COLD DM, REFERRAL & THANK-YOU GENERATOR */}
+      {subTab === "OUTREACH" && <ColdOutreachGenerator />}
     </div>
   );
 };

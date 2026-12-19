@@ -39,6 +39,7 @@ export const CandidateVaultPanel: React.FC = () => {
     deleteAnswerVaultItem,
     addProofSnippet,
     deleteProofSnippet,
+    openLatexResumeBuilder,
     notifyStatus,
   } = useNexus();
 
@@ -171,9 +172,14 @@ export const CandidateVaultPanel: React.FC = () => {
               />
               <OrvionCapsuleButton
                 label="Export Resume PDF"
-                limeFill
                 leadingIcon={<FileDown className="w-3.5 h-3.5" />}
                 onClick={exportVaultAsPdf}
+              />
+              <OrvionCapsuleButton
+                label="LaTeX Resume PDF"
+                limeFill
+                leadingIcon={<Sparkles className="w-3.5 h-3.5" />}
+                onClick={() => openLatexResumeBuilder()}
               />
             </div>
           }

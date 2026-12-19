@@ -26,6 +26,7 @@ import {
   ReplySignal,
   ScratchpadPageEntity,
   SocialDraftEntity,
+  StudyFlashcard,
   VisibilityStatus,
   WorkspacePresetEntity,
 } from "../types/nexus";
@@ -333,6 +334,11 @@ export function createSeedSettings(): CredentialsAndSettingsState {
     notifyCodingDev: true,
     browserAdBlockEnabled: true,
     warmWebViewLimit: 8,
+    lastBackupExportedAt: Date.now() - 8 * 86_400_000,
+    backupPromptDismissedAt: 0,
+    backupAutoDownloadEnabled: false,
+    extensionDockVisible: true,
+    extensionDockMinimized: true,
   };
 }
 
@@ -1517,5 +1523,66 @@ print("Shortest paths from A:", dijkstra(sample_graph, 'A'))`,
   ];
 
   return { languages, books, customBookTabs, devFolders };
+}
+
+export function createSeedFlashcards(): StudyFlashcard[] {
+  const now = Date.now();
+  return [
+    {
+      id: "fc_seed_quorum",
+      sourceType: "PDF_BOOKMARK",
+      sourcePdfId: "pdf_sample_0",
+      sourceLabel: "System Design Interview Guide (Pg 2)",
+      tagsCsv: "System Design,Quorum,CAP",
+      front: "What is the Quorum condition to guarantee strong read-after-write overlap across N replicas?",
+      back: "R + W > N (Read replicas + Write replicas must exceed total replicas N). Verify before choosing CP vs AP.",
+      intervalDays: 0,
+      easeFactor: 2.5,
+      repetitions: 0,
+      nextReviewAt: now - 60_000,
+      createdAt: now - 86_400_000,
+    },
+    {
+      id: "fc_seed_stampede",
+      sourceType: "PDF_BOOKMARK",
+      sourcePdfId: "pdf_sample_0",
+      sourceLabel: "System Design Interview Guide (Pg 3)",
+      tagsCsv: "Caching,Performance,Latency",
+      front: "How do Singleflight and jittered TTLs prevent a distributed cache stampede?",
+      back: "Singleflight coalesces concurrent cache misses for the same key into 1 DB fetch; jittered TTLs stagger key expirations to avoid synchronized p99 spikes.",
+      intervalDays: 1,
+      easeFactor: 2.5,
+      repetitions: 1,
+      nextReviewAt: now - 30_000,
+      createdAt: now - 86_400_000,
+    },
+    {
+      id: "fc_seed_bitmask",
+      sourceType: "PDF_NOTE",
+      sourcePdfId: "pdf_sample_1",
+      sourceLabel: "Dynamic Programming & Graph Patterns (Pg 2)",
+      tagsCsv: "DSA,Bitmask DP,Complexity",
+      front: "What is the time/space complexity of Bitmask Subset DP, and what is the practical limit on N?",
+      back: "O(N * 2^N) time (or O(N * 2^N) for SOS DP) — safe for constraints up to N <= 20.",
+      intervalDays: 3,
+      easeFactor: 2.6,
+      repetitions: 2,
+      nextReviewAt: now + 2 * 86_400_000,
+      createdAt: now - 172_800_000,
+    },
+    {
+      id: "fc_seed_stripe_kmp",
+      sourceType: "INTERVIEW_PREP",
+      sourceLabel: "Stripe • Senior Android & KMP Engineer",
+      tagsCsv: "Stripe,Android,KMP,Architecture",
+      front: "Stripe Architecture Round: How do you structure shared KMP domain logic vs Jetpack Compose UI state?",
+      back: "Keep immutable state reducers, repository contracts, and network/Room sync in shared KMP modules; expose lifecycle-safe StateFlow consumed via collectAsStateWithLifecycle in Compose.",
+      intervalDays: 0,
+      easeFactor: 2.5,
+      repetitions: 0,
+      nextReviewAt: now,
+      createdAt: now - 3_600_000,
+    },
+  ];
 }
 
