@@ -50,6 +50,7 @@ import { CandidateVaultPanel } from "./CandidateVaultPanel";
 import { SocialPublisherPanel } from "./SocialPublisherPanel";
 import { FullAutofillModal } from "./FullAutofillModal";
 import { DailyProductivitySuite } from "./DailyProductivitySuite";
+import { PowerSuiteHub } from "../power/PowerSuiteHub";
 
 export const MultiPaneHub: React.FC = () => {
   const {
@@ -83,7 +84,7 @@ export const MultiPaneHub: React.FC = () => {
     notifyStatus,
   } = useNexus();
 
-  const [subTab, setSubTab] = useState(0); // 0 Panes, 1 Autofill, 2 Pipeline, 3 Social, 4 Today
+  const [subTab, setSubTab] = useState(0); // 0 Panes, 1 Autofill, 2 Pipeline, 3 Social, 4 Today, 5 Power
   const [showSearchInput, setShowSearchInput] = useState(false);
   const [showPresetDrawer, setShowPresetDrawer] = useState(false);
   const [newPresetName, setNewPresetName] = useState("");
@@ -278,7 +279,7 @@ export const MultiPaneHub: React.FC = () => {
       )}
 
       <GeminiSegmentedBar
-        options={["Panes", "Autofill", "Pipeline", "Social", "Today"]}
+        options={["Panes", "Autofill", "Pipeline", "Social", "Today", "Power"]}
         selectedIndex={subTab}
         onSelect={setSubTab}
       />
@@ -640,6 +641,8 @@ export const MultiPaneHub: React.FC = () => {
       {subTab === 3 && <SocialPublisherPanel />}
 
       {subTab === 4 && <DailyProductivitySuite />}
+
+      {subTab === 5 && <PowerSuiteHub />}
 
       {editingPlatform !== undefined && (
         <PlatformManagerModal

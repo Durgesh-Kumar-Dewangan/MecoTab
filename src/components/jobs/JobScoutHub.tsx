@@ -51,6 +51,7 @@ import { getFollowUpCadenceStatus, RecruiterCrmPanel } from "./RecruiterCrmPanel
 import { OfferComparisonPanel } from "./OfferComparisonPanel";
 import { ApplicationAnalyticsPanel } from "./ApplicationAnalyticsPanel";
 import { ColdOutreachGenerator } from "./ColdOutreachGenerator";
+import { SmartPasteParserPanel } from "../workspace/SmartPasteParserPanel";
 import {
   GeminiCard,
   GeminiEmptyState,
@@ -69,7 +70,8 @@ type JobScoutSubTab =
   | "ATS_HEATMAP"
   | "ANALYTICS"
   | "OFFERS"
-  | "OUTREACH";
+  | "OUTREACH"
+  | "PASTE_PARSER";
 
 const ROUND_TYPE_OPTIONS: InterviewRoundType[] = [
   "OA / Coding",
@@ -417,6 +419,19 @@ export const JobScoutHub: React.FC = () => {
             >
               <Send className="w-3.5 h-3.5" />
               <span>Outreach</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab("PASTE_PARSER")}
+              className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[12px] font-medium cursor-pointer transition-colors ${
+                subTab === "PASTE_PARSER"
+                  ? "bg-[#C6F432] text-[#111315] font-semibold"
+                  : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA] border border-[#E0E3E6] dark:border-[#2B313A]"
+              }`}
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>Clean &amp; Fill</span>
             </button>
           </div>
         </div>
@@ -1694,6 +1709,9 @@ export const JobScoutHub: React.FC = () => {
 
       {/* SUB-TAB 8: COLD DM, REFERRAL & THANK-YOU GENERATOR */}
       {subTab === "OUTREACH" && <ColdOutreachGenerator />}
+
+      {/* SUB-TAB 9: SMART FORM PASTE-PARSER ("CLEAN & FILL") */}
+      {subTab === "PASTE_PARSER" && <SmartPasteParserPanel />}
     </div>
   );
 };

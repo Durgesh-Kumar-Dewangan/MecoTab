@@ -6,7 +6,6 @@ import {
   Circle,
   ClipboardList,
   Copy,
-  FileCode2,
   Kanban,
   Moon,
   Plus,
@@ -25,6 +24,7 @@ import {
   GeminiSectionHeader,
   OrvionCapsuleButton,
 } from "../BrandAndPrimitives";
+import { SmartPasteParserPanel } from "./SmartPasteParserPanel";
 
 type KanbanStatus = NonNullable<DailyTaskItem["kanbanStatus"]>;
 
@@ -41,72 +41,6 @@ const SHELF_STORAGE_KEY = "nexusdesk_clipboard_shelf_v1";
 interface ShelfSlot {
   label: string;
   value: string;
-}
-
-interface ParsedPasteResult {
-  company: string;
-  role: string;
-  salary: string;
-  email: string;
-  deadline: string;
-  applyUrl: string;
-}
-
-function parseMessyJobText(raw: string): ParsedPasteResult {
-  const text = raw.trim();
-  const emailMatch = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-  const urlMatch = text.match(/https?:\/\/[^\s)>,]+/i);
-  const salaryMatch =
-    text.match(
-      /(?:\$|€|£|₹|USD|INR|EUR|GBP)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|K|L|LPA|m|M)?(?:\s?(?:-|–|to)\s?(?:\$|€|£|₹)?\s?\d[\d,]*(?:\.\d+)?\s?(?:k|K|L|LPA|m|M)?)?(?:\s*(?:\/yr|\/year|per year|\/mo|\/month|annually|TC|base))?/i
-    ) || null;
-  const deadlineMatch = text.match(
-    /(?:deadline|apply by|due|closes?|before)\s*[:\-]?\s*([A-Za-z]{3,9}\s+\d{1,2}(?:,?\s+\d{4})?|\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})/i
-  );
-
-  // Extract company / role heuristics
-  let company = "";
-  let role = "";
-  const atPattern = text.match(/(?:at|@|join)\s+([A-Z][A-Za-z0-9&.\- ]{1,36}?)(?:\s+(?:as|for|is|in|remote|hybrid|\||-|—|\.|,|\n)|$)/);
-  const roleHeaderMatch = text.match(
-    /(?:role|position|title|hiring(?:\s+for)?)\s*[:\-]\s*([^\n|•]{2,60})/i
-  );
-  const companyHeaderMatch = text.match(/(?:company|org(?:anization)?)\s*[:\-]\s*([^\n|•]{2,50})/i);
-
-  if (companyHeaderMatch) company = companyHeaderMatch[1].trim();
-  else if (atPattern) company = atPattern[1].trim();
-
-  if (roleHeaderMatch) role = roleHeaderMatch[1].trim();
-  else {
-    const firstLine = text.split(/\n/)[0]?.trim() || "";
-    if (firstLine.length > 3 && firstLine.length <= 72) {
-      role = firstLine;
-    }
-  }
-
-  let deadline = "";
-  if (deadlineMatch) {
-    const candidate = deadlineMatch[1].trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
-      deadline = candidate;
-    } else {
-      const parsedDate = Date.parse(candidate);
-      if (!Number.isNaN(parsedDate)) {
-        deadline = new Date(parsedDate).toISOString().slice(0, 10);
-      } else {
-        deadline = candidate;
-      }
-    }
-  }
-
-  return {
-    company,
-    role,
-    salary: salaryMatch ? salaryMatch[0].trim() : "",
-    email: emailMatch ? emailMatch[0].trim() : "",
-    deadline,
-    applyUrl: urlMatch ? urlMatch[0].replace(/[.,;]+$/, "") : "",
-  };
 }
 
 function getTaskKanbanColumn(task: DailyTaskItem, todayKey: string): KanbanStatus {
@@ -168,8 +102,6 @@ export const ProductivitySpeedPanel: React.FC = () => {
     saveDailyJournalEntry,
     createTimeMachineCheckpoint,
     timeBlocks,
-    addDeadlineItem,
-    openLatexResumeBuilder,
     notifyStatus,
   } = useNexus();
 
@@ -186,10 +118,6 @@ export const ProductivitySpeedPanel: React.FC = () => {
   const [kanbanCategory, setKanbanCategory] = useState<DailyTaskItem["category"]>("CODE");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<KanbanStatus | null>(null);
-
-  // #2 Smart Paste-Parser state
-  const [rawPaste, setRawPaste] = useState("");
-  const [parsed, setParsed] = useState<ParsedPasteResult | null>(null);
 
   // #3 Recurring Templates state
   const [recTitle, setRecTitle] = useState("");
@@ -267,12 +195,6 @@ export const ProductivitySpeedPanel: React.FC = () => {
         .sort((a, b) => a.startHour - b.startHour),
     [timeBlocks, tomorrowKey]
   );
-
-  const handleParse = () => {
-    if (!rawPaste.trim()) return;
-    setParsed(parseMessyJobText(rawPaste));
-    notifyStatus("Extracted structured fields from pasted text.");
-  };
 
   return (
     <div className="space-y-4">
@@ -469,112 +391,7 @@ export const ProductivitySpeedPanel: React.FC = () => {
       )}
 
       {/* #2 SMART FORM PASTE-PARSER */}
-      {section === "PARSER" && (
-        <GeminiCard className="space-y-3">
-          <GeminiSectionHeader
-            title='Smart Form Paste-Parser ("Clean & Fill")'
-            subtitle="Paste a messy JD, recruiter email, or LinkedIn post to extract fields offline with instant actions"
-          />
-          <textarea
-            rows={5}
-            value={rawPaste}
-            onChange={(e) => setRawPaste(e.target.value)}
-            placeholder="Example: Role: Senior Frontend Engineer&#10;Company: Stripe&#10;Comp: $180k - $210k/yr&#10;Deadline: 2027-01-15&#10;Email: talent@stripe.com&#10;Apply: https://stripe.com/jobs/123"
-            className="w-full rounded-2xl border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#1D2126] p-3 text-[12px]"
-          />
-          <div className="flex flex-wrap gap-2">
-            <OrvionCapsuleButton
-              label="Parse & Extract"
-              limeFill
-              leadingIcon={<Wand2 className="w-3.5 h-3.5" />}
-              onClick={handleParse}
-            />
-            {rawPaste && (
-              <OrvionCapsuleButton
-                label="Clear"
-                onClick={() => {
-                  setRawPaste("");
-                  setParsed(null);
-                }}
-              />
-            )}
-          </div>
-
-          {parsed && (
-            <div className="rounded-2xl bg-[#F6F7F7] dark:bg-[#1D2126] border border-[#E0E3E6] dark:border-[#2B313A] p-3.5 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {(
-                  [
-                    ["company", "Company"],
-                    ["role", "Role / Title"],
-                    ["salary", "Salary / Comp"],
-                    ["email", "Recruiter Email"],
-                    ["deadline", "Deadline (YYYY-MM-DD)"],
-                    ["applyUrl", "Apply Link"],
-                  ] as Array<[keyof ParsedPasteResult, string]>
-                ).map(([key, label]) => (
-                  <label key={key} className="block space-y-1 text-[10px] text-[#757B82]">
-                    <span className="font-semibold uppercase tracking-wide">{label}</span>
-                    <input
-                      type="text"
-                      value={parsed[key]}
-                      onChange={(e) => setParsed({ ...parsed, [key]: e.target.value })}
-                      className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-2.5 py-1.5 text-[12px] text-[#111315] dark:text-[#F3F5F7]"
-                    />
-                  </label>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                <OrvionCapsuleButton
-                  label="Save Follow-Up Task"
-                  limeFill
-                  leadingIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    const label = [
-                      "Apply / Follow up:",
-                      parsed.role || "Role",
-                      parsed.company ? `@ ${parsed.company}` : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ");
-                    addDailyTask(label, "TOP3", "APPLY");
-                    notifyStatus("Saved as Top 3 Apply task.");
-                  }}
-                />
-                <OrvionCapsuleButton
-                  label="Save Deadline"
-                  filledDark
-                  leadingIcon={<CalendarCheck className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(parsed.deadline)
-                      ? parsed.deadline
-                      : new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-                    addDeadlineItem({
-                      title: `${parsed.company || "Company"} — ${parsed.role || "Application"}`,
-                      category: "APPLICATION",
-                      dueDate,
-                      notes: [parsed.salary, parsed.email, parsed.applyUrl].filter(Boolean).join(" | "),
-                    });
-                    notifyStatus("Added to Document & Deadline Tracker.");
-                  }}
-                />
-                <OrvionCapsuleButton
-                  label="Tailor LaTeX Resume"
-                  leadingIcon={<FileCode2 className="w-3.5 h-3.5" />}
-                  onClick={() =>
-                    openLatexResumeBuilder({
-                      targetCompany: parsed.company,
-                      targetRole: parsed.role,
-                      jobDescription: rawPaste,
-                    })
-                  }
-                />
-              </div>
-            </div>
-          )}
-        </GeminiCard>
-      )}
+      {section === "PARSER" && <SmartPasteParserPanel />}
 
       {/* #3 RECURRING TASK TEMPLATES */}
       {section === "RECURRING" && (

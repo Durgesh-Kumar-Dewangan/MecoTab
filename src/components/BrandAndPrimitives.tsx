@@ -315,7 +315,7 @@ export const GeminiSegmentedBar: React.FC<{
 }> = ({ options, selectedIndex, onSelect, className = "" }) => {
   return (
     <div
-      className={`w-full rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] p-1 flex items-center gap-1 ${className}`}
+      className={`w-full rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] p-1 flex items-center gap-1 overflow-x-auto no-scrollbar ${className}`}
     >
       {options.map((label, idx) => {
         const selected = idx === selectedIndex;
