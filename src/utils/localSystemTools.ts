@@ -376,7 +376,7 @@ export async function requestAndTriggerBrowserNotification(
   try {
     new Notification(title, {
       body,
-      icon: "/pwa-192x192.png",
+      icon: "./pwa-192x192.png",
     });
   } catch {
     // Fallback if service worker notification required on mobile

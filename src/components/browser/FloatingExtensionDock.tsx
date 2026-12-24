@@ -214,7 +214,7 @@ export const FloatingExtensionDock: React.FC = () => {
         className="fixed z-45 w-12 h-12 rounded-full bg-[#0E1012] border-2 border-[#C6F432] shadow-2xl flex items-center justify-center cursor-grab active:cursor-grabbing touch-none select-none no-print hover:scale-105 transition-transform"
       >
         <img
-          src="/assets/aistudio/Screenshot_20261218-105427_17fa56fa.png"
+          src="./assets/aistudio/Screenshot_20261218-105427_17fa56fa.png"
           alt="ZaQDesk Companion"
           className="w-7 h-7 object-contain pointer-events-none"
         />
@@ -239,7 +239,7 @@ export const FloatingExtensionDock: React.FC = () => {
       >
         <div className="flex items-center gap-2 min-w-0">
           <img
-            src="/assets/aistudio/Screenshot_20261218-105427_17fa56fa.png"
+            src="./assets/aistudio/Screenshot_20261218-105427_17fa56fa.png"
             alt="ZaQDesk"
             className="w-5 h-5 rounded-md object-contain shrink-0"
           />

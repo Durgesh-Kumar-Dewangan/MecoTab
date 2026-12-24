@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
+    "build:chrome-ext": "vite build --config vite.extension.config.ts",
     "start": "node server.ts",
     "lint": "tsc --noEmit",
     "electron:bundle-server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-electron/server.mjs",

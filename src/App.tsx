@@ -51,6 +51,7 @@ import { CommandPaletteModal } from "./components/workspace/CommandPaletteModal"
 import { QuickCaptureDrawer } from "./components/workspace/QuickCaptureDrawer";
 import { ZenFocusOverlay } from "./components/workspace/ZenFocusOverlay";
 import { DesktopWindowBar } from "./components/desktop/DesktopWindowBar";
+import { syncProfileToChromeExtension } from "./utils/chromeExtSync";
 
 const HUB_ITEMS: Array<{
   hub: PrimaryHub;
@@ -96,7 +97,12 @@ const NexusShellContent: React.FC = () => {
     createTimeMachineCheckpoint,
     toasts,
     dismissToast,
+    profile,
   } = useNexus();
+
+  React.useEffect(() => {
+    syncProfileToChromeExtension(profile);
+  }, [profile]);
 
   const unreadAlerts = gmailThreads.filter((t) => t.isUnread).length;
   const activePdfDoc =

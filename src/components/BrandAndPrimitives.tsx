@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import { Search, X } from "lucide-react";
 
-export const OFFICIAL_LOGO_PATH = "/assets/aistudio/Screenshot_20261218-105427_17fa56fa.png";
+export const OFFICIAL_LOGO_PATH = "./assets/aistudio/Screenshot_20261218-105427_17fa56fa.png";
 
 export const OrvionBrandMark: React.FC<{ onClick?: () => void; className?: string }> = ({
   onClick,
