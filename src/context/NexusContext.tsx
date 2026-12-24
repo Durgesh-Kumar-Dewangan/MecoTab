@@ -539,7 +539,7 @@ function loadInitialState(): PersistedBundle {
       },
       {
         id: "rec_2",
-        title: "Export weekly NexusDesk backup (.zip)",
+        title: "Export weekly ZaQDesk backup (.zip)",
         cadence: "WEEKLY_FRI",
         category: "ADMIN",
         priority: "NORMAL",
@@ -4445,7 +4445,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const snapshot = buildSnapshotPayload();
     const json = JSON.stringify(snapshot, null, 2);
     const blob = new Blob([json], { type: "application/json" });
-    const fileName = `nexusdesk_full_snapshot_${new Date().toISOString().slice(0, 10)}.json`;
+    const fileName = `zaqdesk_full_snapshot_${new Date().toISOString().slice(0, 10)}.json`;
     triggerBlobDownload(blob, fileName);
     setStore((prev) => ({
       ...prev,
@@ -4504,7 +4504,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
 
     const blob = buildZipBlob(entries);
-    const zipName = `nexusdesk_workspace_bundle_${new Date().toISOString().slice(0, 10)}.zip`;
+    const zipName = `zaqdesk_workspace_bundle_${new Date().toISOString().slice(0, 10)}.zip`;
     triggerBlobDownload(blob, zipName);
     setStore((prev) => ({
       ...prev,
@@ -5259,7 +5259,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const bundle = getExtensionSyncBundle();
       const blob = buildBrowserExtensionZip(target, bundle);
       const slug = target.toLowerCase();
-      const fileName = `nexusdesk_extension_${slug}.zip`;
+      const fileName = `zaqdesk_extension_${slug}.zip`;
       triggerBlobDownload(blob, fileName);
       notifyStatus(`Downloaded ${target.replace("_", "/")} Extension (${fileName})`);
       return fileName;
@@ -5396,7 +5396,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const json = JSON.stringify(buildSnapshotPayload(), null, 2);
       const encrypted = await encryptSnapshotBundle(json, passphrase);
       const blob = new Blob([encrypted], { type: "application/json" });
-      const fileName = `nexusdesk_encrypted_${new Date().toISOString().slice(0, 10)}.nxenc.json`;
+      const fileName = `zaqdesk_encrypted_${new Date().toISOString().slice(0, 10)}.nxenc.json`;
       triggerBlobDownload(blob, fileName);
       setStore((prev) => ({
         ...prev,
@@ -5415,7 +5415,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const importEncryptedBackupText = useCallback(
     async (encryptedText: string, passphrase: string): Promise<boolean> => {
       if (!isEncryptedNexusPayload(encryptedText)) {
-        notifyStatus("File is not an encrypted NexusDesk (.nxenc.json) archive.");
+        notifyStatus("File is not an encrypted ZaQDesk (.nxenc.json) archive.");
         return false;
       }
       try {
@@ -5443,7 +5443,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     count: number;
   } => {
     const { icsText, eventCount } = buildInterviewCalendarIcs(store.appliedRecords);
-    const fileName = `nexusdesk_interviews_${new Date().toISOString().slice(0, 10)}.ics`;
+    const fileName = `zaqdesk_interviews_${new Date().toISOString().slice(0, 10)}.ics`;
     if (eventCount === 0) {
       notifyStatus("Add scheduled Interview Rounds under Jobs -> Interview Prep first.");
       return { fileName, count: 0 };
@@ -5462,7 +5462,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
     const dueCards = store.flashcards.filter((c) => c.nextReviewAt <= Date.now()).length;
     const perm = await requestAndTriggerBrowserNotification(
-      "NexusDesk Study & Interview Alert",
+      "ZaQDesk Study & Interview Alert",
       `${upcomingCount} upcoming interview round(s) • ${dueCards} spaced-repetition flashcards due now.`
     );
     if (perm === "granted") {

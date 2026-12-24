@@ -68,7 +68,7 @@ export const QrQuickTransferModal: React.FC<{
     if (mode === "LINKEDIN") {
       return profile.linkedinUrl || "https://linkedin.com";
     }
-    return customText.trim() || "NexusDesk QR Transfer";
+    return customText.trim() || "ZaQDesk QR Transfer";
   })();
 
   useEffect(() => {
@@ -218,7 +218,7 @@ export const QrQuickTransferModal: React.FC<{
               {qrDataUrl && (
                 <a
                   href={qrDataUrl}
-                  download={`nexusdesk_qr_${mode.toLowerCase()}.png`}
+                  download={`zaqdesk_qr_${mode.toLowerCase()}.png`}
                   className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#C6F432] text-[#111315] text-[12px] font-semibold"
                 >
                   <Download className="w-3.5 h-3.5" />

@@ -324,7 +324,7 @@ export function buildInterviewCalendarIcs(appliedRecords: AppliedJobRecord[]): {
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//NexusDesk//Interview Prep Calendar//EN",
+    "PRODID:-//ZaQDesk//Interview Prep Calendar//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
   ];

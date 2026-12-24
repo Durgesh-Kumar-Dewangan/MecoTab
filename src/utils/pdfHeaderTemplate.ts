@@ -121,7 +121,7 @@ export function drawStructuredPdfHeader({
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.5);
   doc.setTextColor(darkTheme ? 198 : 74, darkTheme ? 244 : 112, darkTheme ? 50 : 12);
-  doc.text(`ORVION NEXUSDESK  |  ${docCategory.toUpperCase()}`, textX, headerTop + 21);
+  doc.text(`ORVION ZAQDESK  |  ${docCategory.toUpperCase()}`, textX, headerTop + 21);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13.5);

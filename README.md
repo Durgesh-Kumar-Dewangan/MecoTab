@@ -1,6 +1,6 @@
-# NexusDesk — Responsive Web Workspace & Local Autofill Studio
+# ZaQDesk — Responsive Web & Windows Desktop Workspace
 
-NexusDesk is a responsive, web-deployable React + Express workspace rewritten from the original Android project (`Durgesh-Kumar-Dewangan/MOAB`). All candidate data, custom column-titled autofill entries, saved images, job archives, social drafts, and study PDF annotations live locally on your own device (`localStorage`) with zero external database required.
+ZaQDesk is a responsive, web-deployable and Electron-ready React + Express workspace rewritten from the original Android project (`Durgesh-Kumar-Dewangan/MOAB`). All candidate data, custom column-titled autofill entries, saved images, job archives, social drafts, and study PDF annotations live locally on your own device (`localStorage` & `IndexedDB`) with zero external database required.
 
 ## Key Capabilities
 
@@ -8,7 +8,7 @@ NexusDesk is a responsive, web-deployable React + Express workspace rewritten fr
   - Save structured Candidate Profile & Resume settings locally on your system.
   - Add **Custom Column-Titled Fields** (e.g., `Primary Gmail ID`, `Alternate Gmail ID`, `Notice Period`, `Expected Compensation`, `University & GPA`) and select which columns to copy or feed into form autofills.
   - Store **Images** (Profile Photo, Signature, Gmail/ID Card, Resume Scan) locally and embed them into exported Resume PDFs.
-  - **Export to PDF or JSON** and **Import any PDF (NexusDesk export or standard resume PDF) or JSON backup** to auto-extract Gmail IDs, links, columns, and resume text for instant autofill.
+  - **Export to PDF or JSON** and **Import any PDF (ZaQDesk export or standard resume PDF) or JSON backup** to auto-extract Gmail IDs, links, columns, and resume text for instant autofill.
 - **Stateless AI Form & Application Synthesis**:
   - Uses server-side `/api/gemini/synthesize` and `/api/gemini/answer` proxy routes (`@google/genai` Interactions API, `store: false`) when `GEMINI_API_KEY` is configured in the server environment, or runs 100% offline with the Local Deterministic Engine.
 - **Multi-Pane Workspace, Pipeline & Social Publisher**:
@@ -28,3 +28,7 @@ npm start          # Serves production bundle via server.ts on port 3000
 ```
 
 Configure `GEMINI_API_KEY` in your server environment (`.env`, see `.env.example`) for live Gemini synthesis, or toggle **Local Deterministic** mode in **Setup & Security** to run completely offline.
+
+## Windows Desktop App (`.exe` Installer & Portable)
+
+See [`ELECTRON_WINDOWS_BUILD.md`](./ELECTRON_WINDOWS_BUILD.md) or double-click **`build-windows-exe.bat`** on Windows to package ZaQDesk as a rounded frameless `.exe` desktop app with Windows startup support. Built installers are saved into the `release/` folder.

@@ -149,7 +149,7 @@ Platform: ${activeTab.sourcePlatform}
 Cookie Context: ${activeTab.cookieContextId}
 URL: ${activeTab.url}
 
-Highlights captured for NexusDesk Reader Mode:
+Highlights captured for ZaQDesk Reader Mode:
 • Isolated session identity protects multiple job/social accounts without cookie collisions.
 • Tap the Autofill wand in the address bar to inject your selected column titles & Gmail ID.
 • Tap the Bookmark-Check button in the bottom dock to capture this JD into your local archive.`;

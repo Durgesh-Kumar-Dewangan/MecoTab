@@ -349,7 +349,7 @@ export const CareerUpgradesPanel: React.FC<Props> = ({ state, setState }) => {
                 onClick={() => {
                   triggerBlobDownload(
                     new Blob([icsPreview.ics], { type: "text/calendar;charset=utf-8" }),
-                    `nexusdesk_schedule_${new Date().toISOString().slice(0, 10)}.ics`
+                    `zaqdesk_schedule_${new Date().toISOString().slice(0, 10)}.ics`
                   );
                   notifyStatus(`Exported ${icsPreview.eventCount} calendar events (.ics)!`);
                 }}
@@ -398,7 +398,7 @@ export const CareerUpgradesPanel: React.FC<Props> = ({ state, setState }) => {
                   const csv = exportAppliedRecordsToCsv(appliedRecords);
                   triggerBlobDownload(
                     new Blob([csv], { type: "text/csv;charset=utf-8" }),
-                    `nexusdesk_applied_jobs_${new Date().toISOString().slice(0, 10)}.csv`
+                    `zaqdesk_applied_jobs_${new Date().toISOString().slice(0, 10)}.csv`
                   );
                   notifyStatus("Exported Applied tracker to CSV!");
                 }}

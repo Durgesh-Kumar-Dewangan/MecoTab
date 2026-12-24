@@ -38,7 +38,7 @@ export function buildIcsCalendar(
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//NexusDesk//LocalFirst Workspace//EN",
+    "PRODID:-//ZaQDesk//LocalFirst Workspace//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
   ];

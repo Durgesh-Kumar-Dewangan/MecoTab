@@ -17,8 +17,8 @@ export default defineConfig({
       ],
       manifest: {
         id: "/",
-        name: "NexusDesk Workspace & Study Studio",
-        short_name: "NexusDesk",
+        name: "ZaQDesk Workspace & Study Studio",
+        short_name: "ZaQDesk",
         description:
           "Local-first multi-pane career browser, job scout, developer tracker, PDF scratchpad, and resume studio.",
         theme_color: "#0E1012",
@@ -82,7 +82,7 @@ export default defineConfig({
         ],
       },
       devOptions: {
-        enabled: true,
+        enabled: false,
         type: "module",
       },
     }),

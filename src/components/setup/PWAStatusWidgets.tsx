@@ -52,7 +52,7 @@ export const PWAInstallButton: React.FC = () => {
               <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA] leading-relaxed">
                 1. Tap the <strong>Share</strong> icon in Safari's toolbar.<br />
                 2. Scroll down and tap <strong>Add to Home Screen</strong>.<br />
-                3. NexusDesk launches full-screen offline using local storage.
+                3. ZaQDesk launches full-screen offline using local storage.
               </p>
               <OrvionCapsuleButton
                 label="Got It"

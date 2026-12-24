@@ -936,7 +936,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                 />
               </div>
               <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-                Keep a draggable NexusDesk floating icon or companion panel over any screen to jump between sites, open tabs, 1-click autofill, and tap-to-copy every profile field & custom column.
+                Keep a draggable ZaQDesk floating icon or companion panel over any screen to jump between sites, open tabs, 1-click autofill, and tap-to-copy every profile field & custom column.
               </p>
               <div className="flex flex-wrap gap-2">
                 <OrvionCapsuleButton
@@ -1077,7 +1077,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                 <GeminiPill text="No Extension Install Needed" />
               </div>
               <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-                Drag this button onto your bookmarks bar (or copy & save as a browser bookmark URL on phone) to launch the exact same floating NexusDesk window on any external site.
+                Drag this button onto your bookmarks bar (or copy & save as a browser bookmark URL on phone) to launch the exact same floating ZaQDesk window on any external site.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <a
@@ -1089,7 +1089,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                   className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#111315] text-[#C6F432] dark:bg-white dark:text-[#111315] text-[12px] font-semibold cursor-grab"
                 >
                   <Puzzle className="w-3.5 h-3.5" />
-                  NexusDesk Floating Widget
+                  ZaQDesk Floating Widget
                 </a>
                 <OrvionCapsuleButton
                   label={copiedBookmarklet ? "Copied Bookmarklet!" : "Copy Bookmarklet URL"}

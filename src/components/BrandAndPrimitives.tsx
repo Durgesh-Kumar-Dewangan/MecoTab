@@ -11,7 +11,7 @@ export const OrvionBrandMark: React.FC<{ onClick?: () => void; className?: strin
     <button
       type="button"
       onClick={onClick}
-      aria-label="NexusDesk Home"
+      aria-label="ZaQDesk Home"
       className={`shrink-0 inline-flex items-center justify-center rounded-xl overflow-hidden transition-opacity hover:opacity-85 cursor-pointer border border-[#E0E3E6] dark:border-[#2B313A] bg-[#111315] ${className}`}
     >
       <img

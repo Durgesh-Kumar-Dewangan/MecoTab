@@ -210,12 +210,12 @@ export const FloatingExtensionDock: React.FC = () => {
         onPointerDown={(e) => beginDrag(e, true)}
         onPointerMove={moveDrag}
         onPointerUp={() => endDrag(() => setExtensionDockMinimized(false))}
-        title="Drag to move • Tap to open NexusDesk Floating Extension"
+        title="Drag to move • Tap to open ZaQDesk Floating Extension"
         className="fixed z-45 w-12 h-12 rounded-full bg-[#0E1012] border-2 border-[#C6F432] shadow-2xl flex items-center justify-center cursor-grab active:cursor-grabbing touch-none select-none no-print hover:scale-105 transition-transform"
       >
         <img
           src="/assets/aistudio/Screenshot_20261218-105427_17fa56fa.png"
-          alt="NexusDesk Companion"
+          alt="ZaQDesk Companion"
           className="w-7 h-7 object-contain pointer-events-none"
         />
         <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#C6F432] text-[#111315] flex items-center justify-center shadow-xs">
@@ -240,7 +240,7 @@ export const FloatingExtensionDock: React.FC = () => {
         <div className="flex items-center gap-2 min-w-0">
           <img
             src="/assets/aistudio/Screenshot_20261218-105427_17fa56fa.png"
-            alt="NexusDesk"
+            alt="ZaQDesk"
             className="w-5 h-5 rounded-md object-contain shrink-0"
           />
           <div className="min-w-0">

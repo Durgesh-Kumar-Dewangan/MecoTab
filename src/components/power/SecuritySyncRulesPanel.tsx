@@ -278,7 +278,7 @@ export const SecuritySyncRulesPanel: React.FC<Props> = ({ state, setState }) => 
                     new Blob([JSON.stringify({ format: "nexusdesk_aes_v1", ...enc }, null, 2)], {
                       type: "application/json",
                     }),
-                    `nexusdesk_encrypted_${new Date().toISOString().slice(0, 10)}.enc.json`
+                    `zaqdesk_encrypted_${new Date().toISOString().slice(0, 10)}.enc.json`
                   );
                   notifyStatus("Downloaded AES-GCM encrypted workspace backup!");
                 }}
@@ -598,7 +598,7 @@ export const SecuritySyncRulesPanel: React.FC<Props> = ({ state, setState }) => 
                       }))
                     : [
                         {
-                          title: "NexusDesk Workspace",
+                          title: "ZaQDesk Workspace",
                           url: "https://wellfound.com/jobs",
                           sourcePlatform: "Wellfound",
                           cookieContextId: "wellfound",

@@ -122,7 +122,7 @@ export function exportAppliedJobsLogPdf(
     });
   }
 
-  const fileName = `nexusdesk_applied_records_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const fileName = `zaqdesk_applied_records_${new Date().toISOString().slice(0, 10)}.pdf`;
   doc.save(fileName);
   return fileName;
 }
@@ -267,7 +267,7 @@ export function exportAppliedJobsAnalysisPdf(
   }));
   drawBarSection("4. Automatic Gmail & Response Trace Funnel", statusRows, [168, 85, 247]);
 
-  const fileName = `nexusdesk_applied_analysis_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const fileName = `zaqdesk_applied_analysis_${new Date().toISOString().slice(0, 10)}.pdf`;
   doc.save(fileName);
   return fileName;
 }

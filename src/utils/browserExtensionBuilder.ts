@@ -85,14 +85,14 @@ export function buildExtensionSyncBundle(params: {
 function buildExtensionManifest(target: ExtensionBrowserTarget): string {
   const base: Record<string, unknown> = {
     manifest_version: 3,
-    name: "NexusDesk Floating Autofill & Jumper",
+    name: "ZaQDesk Floating Autofill & Jumper",
     version: "1.0.0",
     description:
-      "Floating draggable autofill companion, per-data tap-to-copy vault, and 1-click website jumper synced from NexusDesk.",
+      "Floating draggable autofill companion, per-data tap-to-copy vault, and 1-click website jumper synced from ZaQDesk.",
     permissions: ["activeTab", "storage", "scripting", "tabs"],
     host_permissions: ["<all_urls>"],
     action: {
-      default_title: "NexusDesk Floating Companion",
+      default_title: "ZaQDesk Floating Companion",
       default_popup: "popup.html",
     },
     content_scripts: [
@@ -114,7 +114,7 @@ function buildExtensionManifest(target: ExtensionBrowserTarget): string {
     base.background = { scripts: ["background.js"] };
     base.browser_specific_settings = {
       gecko: {
-        id: "nexusdesk-companion@local.extension",
+        id: "zaqdesk-companion@local.extension",
         strict_min_version: "109.0",
       },
     };
@@ -577,11 +577,11 @@ export function buildBrowserExtensionZip(
 </style>
 </head>
 <body>
-  <h3>NexusDesk Companion</h3>
+  <h3>ZaQDesk Companion</h3>
   <p>Profile: ${syncBundle.profile.fullName} (${syncBundle.customColumns.length} custom columns)</p>
   <button class="lime" id="fill">Autofill Active Tab</button>
   <button class="dark" id="toggle">Toggle Floating Dock / Icon</button>
-  <button class="dark" id="openApp">Open NexusDesk Workspace</button>
+  <button class="dark" id="openApp">Open ZaQDesk Workspace</button>
   <script src="popup.js"></script>
 </body>
 </html>`;
@@ -598,10 +598,10 @@ document.getElementById("openApp").addEventListener("click", function () {
 });`;
 
   const backgroundJs = `chrome.runtime.onInstalled.addListener(function () {
-  // Initialized NexusDesk Browser Extension
+  // Initialized ZaQDesk Browser Extension
 });`;
 
-  const readmeTxt = `NexusDesk Multi-Browser Floating Companion (${target})
+  const readmeTxt = `ZaQDesk Multi-Browser Floating Companion (${target})
 ===================================================
 Install in 3 steps (no cloud server required):
 1. Unzip this folder onto your computer.
@@ -609,7 +609,7 @@ Install in 3 steps (no cloud server required):
    - Chrome / Edge / Brave: chrome://extensions (enable Developer Mode -> Load Unpacked)
    - Firefox: about:debugging#/runtime/this-firefox (Load Temporary Add-on -> manifest.json)
    - Safari (macOS): run "xcrun safari-web-extension-converter <folder>"
-3. Visit ANY job portal or website! You'll see the draggable NexusDesk circular logo icon.
+3. Visit ANY job portal or website! You'll see the draggable ZaQDesk circular logo icon.
    - Drag & hold anywhere on screen
    - Tap to expand the floating Autofill + Per-Data Copy + Site Jumper window
    - Tap "Hide Icon" anytime to collapse back into the floating logo button.

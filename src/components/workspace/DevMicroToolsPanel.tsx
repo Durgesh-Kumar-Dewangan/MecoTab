@@ -55,7 +55,7 @@ export const DevMicroToolsPanel: React.FC = () => {
 
   // #10 Offline Scratch Tools state
   const [micro, setMicro] = useState<MicroTool>("JSON");
-  const [jsonInput, setJsonInput] = useState('{"name":"NexusDesk","localFirst":true,"features":16}');
+  const [jsonInput, setJsonInput] = useState('{"name":"ZaQDesk","localFirst":true,"features":16}');
   const [jsonOut, setJsonOut] = useState("");
   const [jsonErr, setJsonErr] = useState("");
 
@@ -63,7 +63,7 @@ export const DevMicroToolsPanel: React.FC = () => {
   const [regexFlags, setRegexFlags] = useState("gi");
   const [regexSample, setRegexSample] = useState("Ping hiring@acme.dev or recruiter@stripe.com today.");
 
-  const [b64Input, setB64Input] = useState("NexusDesk local-first workspace");
+  const [b64Input, setB64Input] = useState("ZaQDesk local-first workspace");
   const [b64Out, setB64Out] = useState("");
 
   const [diffA, setDiffA] = useState("const mode = 'dev';\nconst cache = false;\nexport default mode;");

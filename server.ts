@@ -12,7 +12,7 @@ const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === "production";
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -349,6 +349,8 @@ async function startServer() {
         }
 
         res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("X-ZaQDesk-Final-Url", finalUrl);
+        res.setHeader("X-ZaQDesk-Origin", originBase);
         res.setHeader("X-NexusDesk-Final-Url", finalUrl);
         res.setHeader("X-NexusDesk-Origin", originBase);
         res.status(upstreamRes.status).send(html);
@@ -1444,10 +1446,15 @@ async function startServer() {
       try {
         const transformed = await vite.transformRequest("/@vite/client");
         if (!transformed) return next();
-        const patched = transformed.code.replace(
-          "transport.connect(createHMRHandler(handleMessage));",
-          "/* HMR WebSocket disabled in this preview environment */"
-        );
+        const patched = transformed.code
+          .replace(
+            "transport.connect(createHMRHandler(handleMessage));",
+            "/* HMR WebSocket disabled in this preview environment */"
+          )
+          .replace(
+            'throw new Error("send was called before connect");',
+            "return;"
+          );
         res.setHeader("Content-Type", "application/javascript; charset=utf-8");
         res.status(200).send(patched);
       } catch {
@@ -1456,7 +1463,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, "dist");
+    const distDir = process.env.ZAQDESK_DIST_DIR || path.resolve(__dirname, "dist");
     app.use(express.static(distDir));
     app.get("*", (_req, res) => {
       res.sendFile(path.join(distDir, "index.html"));
@@ -1464,7 +1471,7 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`NexusDesk server running at http://0.0.0.0:${PORT}`);
+    console.log(`ZaQDesk server running at http://0.0.0.0:${PORT}`);
   });
 }
 

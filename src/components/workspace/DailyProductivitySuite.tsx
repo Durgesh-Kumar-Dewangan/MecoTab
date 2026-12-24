@@ -180,7 +180,7 @@ export const DailyProductivitySuite: React.FC = () => {
 
   const exportJournalMarkdown = () => {
     const md = [
-      `# NexusDesk Weekly Standup Journal`,
+      `# ZaQDesk Weekly Standup Journal`,
       `Exported: ${new Date().toLocaleDateString()}`,
       "",
       ...dailyJournal
