@@ -1,6 +1,6 @@
-# ZaQDesk — Responsive Web & Windows Desktop Workspace
+# ZaQDesk — Responsive Web & MecoTab Chrome Extension Workspace
 
-ZaQDesk is a responsive, web-deployable and Electron-ready React + Express workspace rewritten from the original Android project (`Durgesh-Kumar-Dewangan/MOAB`). All candidate data, custom column-titled autofill entries, saved images, job archives, social drafts, and study PDF annotations live locally on your own device (`localStorage` & `IndexedDB`) with zero external database required.
+ZaQDesk is a responsive, web-deployable React + Express workspace (also packaged as the **MecoTab** Chrome extension) rewritten from the original Android project (`Durgesh-Kumar-Dewangan/MOAB`). All candidate data, custom column-titled autofill entries, saved images, job archives, social drafts, and study PDF annotations live locally on your own device (`localStorage` & `IndexedDB`) with zero external database required.
 
 ## Key Capabilities
 
@@ -29,6 +29,10 @@ npm start          # Serves production bundle via server.ts on port 3000
 
 Configure `GEMINI_API_KEY` in your server environment (`.env`, see `.env.example`) for live Gemini synthesis, or toggle **Local Deterministic** mode in **Setup & Security** to run completely offline.
 
-## Windows Desktop App (`.exe` Installer & Portable)
+## MecoTab Chrome Extension
 
-See [`ELECTRON_WINDOWS_BUILD.md`](./ELECTRON_WINDOWS_BUILD.md) or double-click **`build-windows-exe.bat`** on Windows to package ZaQDesk as a rounded frameless `.exe` desktop app with Windows startup support. Built installers are saved into the `release/` folder.
+```bash
+npm run build:chrome-ext   # Builds chrome-extension/app/
+```
+
+Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `chrome-extension/` folder (or extract `mecotab-chrome-extension.zip`).

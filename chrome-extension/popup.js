@@ -9,7 +9,12 @@ function setStatus(msg) {
 }
 
 document.getElementById("openFull").addEventListener("click", () => {
-  chrome.runtime.sendMessage({ type: "ZAQDESK_OPEN_FULL_TAB" });
+  chrome.runtime.sendMessage({ type: "MECOTAB_OPEN_FULL_TAB" });
+  window.close();
+});
+
+document.getElementById("openWindow").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "MECOTAB_OPEN_POPUP_WINDOW" });
   window.close();
 });
 
@@ -22,15 +27,15 @@ document.getElementById("openSide").addEventListener("click", async () => {
       return;
     }
   } catch {
-    // Fallback to full tab
+    // Fallback to pinned full tab
   }
-  chrome.runtime.sendMessage({ type: "ZAQDESK_OPEN_FULL_TAB" });
+  chrome.runtime.sendMessage({ type: "MECOTAB_OPEN_FULL_TAB" });
   window.close();
 });
 
 document.getElementById("autofillTab").addEventListener("click", () => {
-  chrome.runtime.sendMessage({ type: "ZAQDESK_AUTOFILL_ACTIVE" }, () => {
-    setStatus("Triggered autofill on active tab!");
+  chrome.runtime.sendMessage({ type: "MECOTAB_AUTOFILL_ACTIVE" }, () => {
+    setStatus("Autofill triggered on active tab!");
   });
 });
 
@@ -38,7 +43,7 @@ chrome.storage.local.get(["zaqdesk_autofill_profile"]).then((res) => {
   const p = res.zaqdesk_autofill_profile;
   if (!p) {
     chipsEl.innerHTML =
-      '<div style="font-size:11px;color:#98A0AA;">Open ZaQDesk once to sync your profile fields here.</div>';
+      '<div style="font-size:11px;color:#98A0AA;">Open MecoTab once to sync your profile fields here.</div>';
     return;
   }
 
@@ -56,7 +61,7 @@ chrome.storage.local.get(["zaqdesk_autofill_profile"]).then((res) => {
 
   if (items.length === 0) {
     chipsEl.innerHTML =
-      '<div style="font-size:11px;color:#98A0AA;">Fill your Profile inside ZaQDesk to enable 1-click copy.</div>';
+      '<div style="font-size:11px;color:#98A0AA;">Fill your Profile inside MecoTab to enable 1-click copy.</div>';
     return;
   }
 

@@ -138,6 +138,15 @@ import {
   ExtensionBrowserTarget,
   ExtensionSyncBundle,
 } from "../utils/browserExtensionBuilder";
+import {
+  buildLocalDevPreviewBlob,
+  fetchLivePublicCompanyIntel,
+  fetchLivePublicJobs,
+  hasCustomBackend,
+  isChromeExtensionRuntime,
+  resolveApiUrl,
+  setChromeDesktopMode,
+} from "../utils/chromeExtSync";
 
 const STORAGE_KEY = "nexusdesk_v1_state";
 const DOC_BLOB_PREFIX = "nexusdesk_doc_blob_";
@@ -925,6 +934,7 @@ interface NexusContextValue {
   toggleTabDesktopMode: (tabId: string) => void;
   cycleTabZoom: (tabId: string) => void;
   navigateTabUrl: (tabId: string, inputUrl: string) => void;
+  syncTabNavigatedUrl: (tabId: string, nextUrl: string, nextTitle?: string) => void;
   tabHistoryStep: (tabId: string, delta: number) => void;
   toggleBookmarkForTab: (tab: BrowserTab) => void;
   deleteBookmark: (id: string) => void;
@@ -2574,8 +2584,14 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       notifyStatus(msg);
       return { ok: true, message: msg };
     }
+    if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+      const msg =
+        "Standalone MecoTab extension uses the Local Deterministic Engine offline. Set a local server.ts URL in Settings → AI & Theme to use live cloud AI keys.";
+      notifyStatus(msg);
+      return { ok: true, message: msg };
+    }
     try {
-      const res = await fetch("/api/ai/test", {
+      const res = await fetch(resolveApiUrl("/api/ai/test"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2675,7 +2691,14 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const normalizeUrl = (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return "https://www.google.com";
-    if (trimmed.startsWith("/api/")) return trimmed;
+    if (
+      trimmed.startsWith("/api/") ||
+      trimmed.startsWith("blob:") ||
+      trimmed.startsWith("data:") ||
+      trimmed.startsWith("chrome-extension:")
+    ) {
+      return trimmed;
+    }
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
     if (trimmed.includes(".") && !trimmed.includes(" ")) return `https://${trimmed}`;
     return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
@@ -2931,15 +2954,24 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const toggleTabDesktopMode = useCallback(
     (tabId: string) => {
       let nextDesktop = false;
+      let targetUrl = "";
       setStore((prev) => ({
         ...prev,
         browserTabs: prev.browserTabs.map((t) => {
           if (t.id !== tabId) return t;
           nextDesktop = !t.isDesktopMode;
+          targetUrl = t.url;
           return { ...t, isDesktopMode: nextDesktop };
         }),
       }));
-      notifyStatus(nextDesktop ? "Switched tab to Desktop viewport" : "Switched tab to Mobile viewport");
+      if (isChromeExtensionRuntime()) {
+        void setChromeDesktopMode(nextDesktop ? "desktop" : "mobile", targetUrl);
+      }
+      notifyStatus(
+        nextDesktop
+          ? "Switched this domain to Desktop User-Agent"
+          : "Switched this domain to Mobile User-Agent"
+      );
     },
     [notifyStatus]
   );
@@ -3003,6 +3035,41 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     });
   }, []);
+
+  const syncTabNavigatedUrl = useCallback(
+    (tabId: string, nextUrl: string, nextTitle?: string) => {
+      if (!nextUrl || !/^https?:\/\//i.test(nextUrl)) return;
+      let hostLabel = nextTitle?.trim() || "";
+      if (!hostLabel) {
+        try {
+          hostLabel = new URL(nextUrl).hostname.replace(/^www\./, "");
+        } catch {
+          hostLabel = nextUrl;
+        }
+      }
+      setStore((prev) => {
+        const target = prev.browserTabs.find((t) => t.id === tabId);
+        if (!target || target.url === nextUrl) return prev;
+        const nextStack = [...target.historyStack.slice(0, target.historyIndex + 1), nextUrl];
+        return {
+          ...prev,
+          browserTabs: prev.browserTabs.map((t) =>
+            t.id === tabId
+              ? {
+                  ...t,
+                  url: nextUrl,
+                  title: hostLabel,
+                  lastVisitedAt: Date.now(),
+                  historyStack: nextStack,
+                  historyIndex: nextStack.length - 1,
+                }
+              : t
+          ),
+        };
+      });
+    },
+    []
+  );
 
   const tabHistoryStep = useCallback((tabId: string, delta: number) => {
     setStore((prev) => ({
@@ -3910,8 +3977,52 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return { ok: false, error: "No runnable files in folder" };
       }
 
+      const runLocalBundle = () => {
+        const local = buildLocalDevPreviewBlob(
+          folder.name,
+          codeFiles.map((f) => ({
+            name: f.name,
+            content: f.content,
+            language: f.language,
+          })),
+          folder.entryFileName || codeFiles[0].name
+        );
+        setStore((prev) => ({
+          ...prev,
+          devFolders: prev.devFolders.map((f) =>
+            f.id === folderId
+              ? {
+                  ...f,
+                  lastRunUrl: local.previewUrl,
+                  lastRunAt: Date.now(),
+                  lastRunSummary: `${local.providerLabel} • ${local.commandSummary}`,
+                }
+              : f
+          ),
+        }));
+        if (openFullscreenTab) {
+          openInAppTab(
+            local.previewUrl,
+            `${folder.name} (Live Run)`,
+            folder.name,
+            `dev_${folder.id}`
+          );
+        }
+        notifyStatus(`Running "${folder.name}" via ${local.providerLabel}`);
+        return {
+          ok: true as const,
+          previewUrl: local.previewUrl,
+          commandSummary: local.commandSummary,
+          providerLabel: local.providerLabel,
+        };
+      };
+
+      if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+        return runLocalBundle();
+      }
+
       try {
-        const res = await fetch("/api/dev/run-folder", {
+        const res = await fetch(resolveApiUrl("/api/dev/run-folder"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -3969,10 +4080,8 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           stdout: data.stdout,
           stderr: data.stderr,
         };
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "Run folder error";
-        notifyStatus(msg);
-        return { ok: false, error: msg };
+      } catch {
+        return runLocalBundle();
       }
     },
     [
@@ -4044,8 +4153,29 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Job Scout, Company Intel & Applied Tracking Actions
   const discoverLiveJobs: NexusContextValue["discoverLiveJobs"] = useCallback(
     async (params) => {
+      const runLocalDiscover = async () => {
+        const result = await fetchLivePublicJobs({
+          keyword: params.keyword,
+          roleType: params.roleType,
+          compensationFilter: params.compensationFilter,
+          location: params.location,
+          skillsCsv: store.profile.skillsCsv,
+        });
+        setStore((prev) => ({ ...prev, discoveredJobs: result.jobs }));
+        notifyStatus(`Found ${result.jobs.length} openings (${result.providerLabel})`);
+        return {
+          ok: true,
+          providerLabel: result.providerLabel,
+          count: result.jobs.length,
+        };
+      };
+
+      if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+        return runLocalDiscover();
+      }
+
       try {
-        const res = await fetch("/api/jobs/discover", {
+        const res = await fetch(resolveApiUrl("/api/jobs/discover"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -4075,10 +4205,8 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           providerLabel: data.providerLabel || "Job Scout",
           count: data.jobs.length,
         };
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "Network error";
-        notifyStatus(msg);
-        return { ok: false, providerLabel: "Offline", count: 0, error: msg };
+      } catch {
+        return runLocalDiscover();
       }
     },
     [notifyStatus, store.profile.headline, store.profile.resumeText, store.profile.skillsCsv]
@@ -4088,8 +4216,29 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     async (companyName, domainHint = "") => {
       const cleanName = companyName.trim();
       if (!cleanName) return { ok: false, error: "Enter a company or organization name" };
+
+      const runLocalIntel = async () => {
+        const company = await fetchLivePublicCompanyIntel(cleanName, domainHint);
+        setStore((prev) => {
+          const filtered = prev.companyIntels.filter(
+            (c) => c.companyName.toLowerCase() !== company.companyName.toLowerCase()
+          );
+          return { ...prev, companyIntels: [company, ...filtered].slice(0, 20) };
+        });
+        notifyStatus(
+          company.usedLiveWebSearch
+            ? `Loaded live Wikipedia intel for ${company.companyName}`
+            : `Loaded local dossier & live links for ${company.companyName}`
+        );
+        return { ok: true, company };
+      };
+
+      if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+        return runLocalIntel();
+      }
+
       try {
-        const res = await fetch("/api/company/intel", {
+        const res = await fetch(resolveApiUrl("/api/company/intel"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ companyName: cleanName, domainHint }),
@@ -4112,10 +4261,8 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
         notifyStatus(`Loaded organization intel for ${data.company.companyName}`);
         return { ok: true, company: data.company };
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "Network error";
-        notifyStatus(msg);
-        return { ok: false, error: msg };
+      } catch {
+        return runLocalIntel();
       }
     },
     [notifyStatus]
@@ -4723,7 +4870,10 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         },
       ];
 
-      if (store.settings.aiEngine !== AiSynthesisEngine.LOCAL_DETERMINISTIC) {
+      if (
+        store.settings.aiEngine !== AiSynthesisEngine.LOCAL_DETERMINISTIC &&
+        (!isChromeExtensionRuntime() || hasCustomBackend())
+      ) {
         try {
           const prompt = [
             `Generate 3 crisp spaced-repetition interview flashcards for a candidate interviewing for "${rec.title}" at "${rec.company}".`,
@@ -4731,7 +4881,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             `Prep context: ${rec.prepSummary || roundHints || rec.notes}`,
             `Return strict JSON array: [{"front":"question","back":"concise technical answer"}]`,
           ].join("\n");
-          const res = await fetch("/api/ai/synthesize", {
+          const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -6589,6 +6739,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toggleTabDesktopMode,
     cycleTabZoom,
     navigateTabUrl,
+    syncTabNavigatedUrl,
     tabHistoryStep,
     toggleBookmarkForTab,
     deleteBookmark,

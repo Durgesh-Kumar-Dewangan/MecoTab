@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useNexus } from "../../context/NexusContext";
+import { isChromeExtensionRuntime } from "../../utils/chromeExtSync";
 import {
   GeminiEmptyState,
   GeminiFilterPill,
@@ -307,7 +308,9 @@ export const RecentTabsSwitcher: React.FC = () => {
               .replace(/[^a-zA-Z0-9]/g, "")
               .slice(0, 2)
               .toUpperCase();
-            const proxyPreviewUrl = `/api/proxy?ctx=${encodeURIComponent(tab.cookieContextId)}&url=${encodeURIComponent(tab.url)}`;
+            const proxyPreviewUrl = isChromeExtensionRuntime()
+              ? tab.url
+              : `/api/proxy?ctx=${encodeURIComponent(tab.cookieContextId)}&url=${encodeURIComponent(tab.url)}`;
             const canGoBack = tab.historyIndex > 0;
 
             return (

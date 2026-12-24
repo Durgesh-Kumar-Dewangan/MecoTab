@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
+  BookOpen,
   Columns2,
   ExternalLink,
   FileText,
@@ -29,6 +30,8 @@ import {
   PrimaryHub,
 } from "../../types/nexus";
 import { useNexus } from "../../context/NexusContext";
+import { getEmbedUrl } from "../../utils/chromeExtSync";
+import { EmbeddedReaderModal } from "../browser/EmbeddedReaderModal";
 import {
   GeminiCard,
   GeminiEmptyState,
@@ -300,7 +303,7 @@ export const MultiPaneHub: React.FC = () => {
                     {/* Mini Website Preview Thumbnail */}
                     <div className="relative h-[88px] w-full bg-[#F6F7F7] dark:bg-[#1D2126] overflow-hidden border-b border-[#E0E3E6] dark:border-[#2B313A]">
                       <iframe
-                        src={`/api/proxy?ctx=${encodeURIComponent(tab.cookieContextId)}&url=${encodeURIComponent(tab.url)}`}
+                        src={getEmbedUrl(tab.url, tab.cookieContextId)}
                         title={`Preview ${tab.title}`}
                         loading="lazy"
                         tabIndex={-1}
@@ -703,6 +706,7 @@ const PlatformPaneCard: React.FC<{
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [captureTitle, setCaptureTitle] = useState("");
   const [showCaptureInput, setShowCaptureInput] = useState(false);
+  const [showReader, setShowReader] = useState(false);
   const [detectedSignup, setDetectedSignup] = useState<{
     email?: string;
     handle?: string;
@@ -727,8 +731,7 @@ const PlatformPaneCard: React.FC<{
   }, [platform.broadcastSearchEnabled, platform.name, platform.url, searchQuery]);
 
   const proxyUrl = useMemo(
-    () =>
-      `/api/proxy?ctx=${encodeURIComponent(platform.cookieContextId)}&url=${encodeURIComponent(effectiveUrl)}`,
+    () => getEmbedUrl(effectiveUrl, platform.cookieContextId),
     [effectiveUrl, platform.cookieContextId]
   );
 
@@ -805,6 +808,13 @@ const PlatformPaneCard: React.FC<{
             title="Open Full Tab"
             onClick={() => onOpenTab(effectiveUrl, platform.name)}
           />
+          {livePreviewActive && (
+            <MiniIconButton
+              icon={<BookOpen className="w-3.5 h-3.5" />}
+              title="Reader Mode (Live Page Text)"
+              onClick={() => setShowReader(true)}
+            />
+          )}
           <MiniIconButton
             icon={<Globe className="w-3.5 h-3.5" />}
             title="Toggle Internal Live Web View"
@@ -855,6 +865,15 @@ const PlatformPaneCard: React.FC<{
             </div>
           )}
         </div>
+      )}
+
+      {showReader && (
+        <EmbeddedReaderModal
+          title={platform.name}
+          url={effectiveUrl}
+          iframeRef={iframeRef}
+          onClose={() => setShowReader(false)}
+        />
       )}
 
       {/* Matched feeds inside pane (shown compactly when preview is collapsed or focused) */}

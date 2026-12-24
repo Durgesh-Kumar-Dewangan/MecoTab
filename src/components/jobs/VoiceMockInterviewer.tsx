@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { AppliedJobRecord, VoicePracticeAttempt } from "../../types/nexus";
 import { useNexus } from "../../context/NexusContext";
+import { isSidePanelLikeView, openExtensionFullTab } from "../../utils/chromeExtSync";
 import {
   GeminiCard,
   GeminiPill,
@@ -311,6 +312,12 @@ export const VoiceMockInterviewer: React.FC<{
             leadingIcon={<Sparkles className="w-3.5 h-3.5" />}
             onClick={gradeAnswer}
           />
+          {isSidePanelLikeView() && (
+            <OrvionCapsuleButton
+              label="Full Tab for Mic"
+              onClick={() => openExtensionFullTab()}
+            />
+          )}
           <OrvionCapsuleButton
             label="Clear"
             leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}

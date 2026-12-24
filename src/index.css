@@ -76,19 +76,6 @@
   background: rgba(117, 123, 130, 0.45);
 }
 
-.electron-drag {
-  -webkit-app-region: drag;
-}
-
-.electron-no-drag {
-  -webkit-app-region: no-drag;
-}
-
-.electron-window,
-.electron-window body {
-  background: transparent !important;
-}
-
 @media print {
   .no-print {
     display: none !important;

@@ -5,6 +5,7 @@ import {
   BookmarkCheck,
   BookOpen,
   ChevronDown,
+  ExternalLink,
   Lock,
   Monitor,
   MoreVertical,
@@ -17,6 +18,14 @@ import {
 } from "lucide-react";
 import { useNexus } from "../../context/NexusContext";
 import {
+  getEmbedUrl,
+  getSandboxDevPreviewHtmlAsync,
+  isChromeExtensionRuntime,
+  isSandboxRunnerUrl,
+  openInChromeTab,
+  setChromeDesktopMode,
+} from "../../utils/chromeExtSync";
+import {
   GeminiFilterPill,
   OrvionCapsuleButton,
 } from "../BrandAndPrimitives";
@@ -26,7 +35,8 @@ import { FullAutofillModal } from "../workspace/FullAutofillModal";
 
 function displayHostOrUrl(raw: string, focused: boolean): string {
   if (focused) return raw;
-  if (raw.startsWith("/api/dev/preview/")) return "nexusdev.local/preview";
+  if (raw.startsWith("/api/dev/preview/")) return "mecotab.local/preview";
+  if (isSandboxRunnerUrl(raw)) return "mecotab.local/sandbox";
   try {
     return new URL(raw).hostname.replace(/^www\./, "");
   } catch {
@@ -46,6 +56,7 @@ export const InAppBrowserOverlay: React.FC = () => {
     openRecentTabsSwitcher,
     openInAppTab,
     navigateTabUrl,
+    syncTabNavigatedUrl,
     tabHistoryStep,
     toggleTabDesktopMode,
     cycleTabZoom,
@@ -67,6 +78,7 @@ export const InAppBrowserOverlay: React.FC = () => {
   const [readerOpen, setReaderOpen] = useState(false);
   const [readerTheme, setReaderTheme] = useState<"Paper" | "Sepia" | "Night">("Night");
   const [readerFontPx, setReaderFontPx] = useState(16);
+  const [liveReaderText, setLiveReaderText] = useState<string>("");
   const [showActionsModal, setShowActionsModal] = useState(false);
   const [showFullAutofill, setShowFullAutofill] = useState(false);
   const [detectedSignup, setDetectedSignup] = useState<{
@@ -82,8 +94,15 @@ export const InAppBrowserOverlay: React.FC = () => {
     if (activeTab) {
       setUrlInput(activeTab.url);
       setDetectedSignup(null);
+      setLiveReaderText("");
+      if (isChromeExtensionRuntime()) {
+        void setChromeDesktopMode(
+          activeTab.isDesktopMode ? "desktop" : "mobile",
+          activeTab.url
+        );
+      }
     }
-  }, [activeTab]);
+  }, [activeTab?.id, activeTab?.url, activeTab?.isDesktopMode]);
 
   const matchedPlatform =
     platforms.find(
@@ -99,12 +118,24 @@ export const InAppBrowserOverlay: React.FC = () => {
       const data = event.data as {
         type?: string;
         url?: string;
+        title?: string;
+        runId?: string;
         filledCount?: number;
         email?: string;
         handle?: string;
+        text?: string;
       };
-      if (data?.type === "NEXUS_NAVIGATED" && data.url) {
+      if (data?.type === "MECOTAB_RUNNER_READY" && data.runId) {
+        void getSandboxDevPreviewHtmlAsync(data.runId).then((html) => {
+          if (html) {
+            iframeRef.current?.contentWindow?.postMessage({ type: "MECOTAB_RUN_HTML", html }, "*");
+          }
+        });
+      } else if (data?.type === "NEXUS_NAVIGATED" && data.url) {
         setUrlInput(data.url);
+        if (activeTab && data.url !== activeTab.url) {
+          syncTabNavigatedUrl(activeTab.id, data.url, data.title);
+        }
       } else if (data?.type === "NEXUS_AUTOFILL_RESULT") {
         notifyStatus(
           data.filledCount
@@ -113,11 +144,13 @@ export const InAppBrowserOverlay: React.FC = () => {
         );
       } else if (data?.type === "NEXUS_DETECTED_SIGNUP" && (data.email || data.handle)) {
         setDetectedSignup({ email: data.email, handle: data.handle, url: data.url });
+      } else if (data?.type === "NEXUS_READER_TEXT_RESULT" && data.text) {
+        setLiveReaderText(data.text);
       }
     };
     window.addEventListener("message", handler);
     return () => window.removeEventListener("message", handler);
-  }, [notifyStatus]);
+  }, [activeTab, notifyStatus, syncTabNavigatedUrl]);
 
   if (!isBrowserVisible) return null;
 
@@ -132,9 +165,11 @@ export const InAppBrowserOverlay: React.FC = () => {
   const isBookmarked = browserBookmarks.some((b) => b.url === activeTab.url);
   const canBack = activeTab.historyIndex > 0;
   const canForward = activeTab.historyIndex < activeTab.historyStack.length - 1;
-  const proxyUrl = activeTab.url.startsWith("/api/dev/preview/")
-    ? `${activeTab.url}?_r=${reloadNonce}`
-    : `/api/proxy?ctx=${encodeURIComponent(activeTab.cookieContextId)}&desktop=${activeTab.isDesktopMode ? "1" : "0"}&url=${encodeURIComponent(activeTab.url)}&_r=${reloadNonce}`;
+  const isChromeExt = isChromeExtensionRuntime();
+  const proxyUrl = getEmbedUrl(activeTab.url, activeTab.cookieContextId, {
+    desktop: activeTab.isDesktopMode,
+    nonce: reloadNonce,
+  });
 
   const triggerFill = (customEmail?: string, customHandle?: string) => {
     if (!iframeRef.current?.contentWindow) return;
@@ -144,13 +179,15 @@ export const InAppBrowserOverlay: React.FC = () => {
     iframeRef.current.contentWindow.postMessage(payload, "*");
   };
 
-  const readerArticleText = `Role & Signal Brief: ${activeTab.title}
+  const readerArticleText = liveReaderText
+    ? `${activeTab.title}\n${activeTab.url}\n\n${liveReaderText}`
+    : `Role & Signal Brief: ${activeTab.title}
 Platform: ${activeTab.sourcePlatform}
 Cookie Context: ${activeTab.cookieContextId}
 URL: ${activeTab.url}
 
-Highlights captured for ZaQDesk Reader Mode:
-• Isolated session identity protects multiple job/social accounts without cookie collisions.
+Highlights captured for MecoTab Reader Mode:
+• Live page text loads automatically when Reader Mode opens inside the Chrome extension.
 • Tap the Autofill wand in the address bar to inject your selected column titles & Gmail ID.
 • Tap the Bookmark-Check button in the bottom dock to capture this JD into your local archive.`;
 
@@ -225,6 +262,21 @@ Highlights captured for ZaQDesk Reader Mode:
         >
           <Star className="w-4 h-4" />
         </button>
+
+        {isChromeExt && /^https?:\/\//i.test(activeTab.url) && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!openInChromeTab(activeTab.url)) {
+                notifyStatus("Use your browser address bar to open this link.");
+              }
+            }}
+            title="Open in Real Chrome Tab"
+            className="w-9 h-9 rounded-full bg-[#16191D] border border-[#2B313A] text-[#C6F432] flex items-center justify-center shrink-0 cursor-pointer hover:bg-[#1D2126]"
+          >
+            <ExternalLink className="w-4 h-4" />
+          </button>
+        )}
 
         <button
           type="button"
@@ -349,7 +401,11 @@ Highlights captured for ZaQDesk Reader Mode:
                     : undefined
                 }
                 className="w-full h-full border-0 bg-white"
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                sandbox={
+                  isSandboxRunnerUrl(activeTab.url)
+                    ? "allow-scripts allow-forms allow-modals allow-popups"
+                    : "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"
+                }
               />
             </div>
           )}
@@ -434,7 +490,12 @@ Highlights captured for ZaQDesk Reader Mode:
         <BrowserActionsModal
           tab={activeTab}
           onOpenFind={() => setFindOpen(true)}
-          onToggleReader={() => setReaderOpen((v) => !v)}
+          onToggleReader={() => {
+            if (!readerOpen && iframeRef.current?.contentWindow) {
+              iframeRef.current.contentWindow.postMessage({ type: "NEXUS_GET_READER_TEXT" }, "*");
+            }
+            setReaderOpen((v) => !v);
+          }}
           onOpenLibrary={(sub) => setLibraryTab(sub)}
           onAutofill={() => triggerFill()}
           onOpenSignups={() => setShowFullAutofill(true)}

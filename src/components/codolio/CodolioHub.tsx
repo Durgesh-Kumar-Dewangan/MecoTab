@@ -35,6 +35,8 @@ import {
   PlatformEntity,
 } from "../../types/nexus";
 import { useNexus } from "../../context/NexusContext";
+import { getEmbedUrl } from "../../utils/chromeExtSync";
+import { EmbeddedReaderModal } from "../browser/EmbeddedReaderModal";
 import {
   GeminiCard,
   GeminiFilterPill,
@@ -106,6 +108,9 @@ export const CodolioHub: React.FC = () => {
   const [showAnalyticsPanel, setShowAnalyticsPanel] = useState(false);
   const [miniRefreshMap, setMiniRefreshMap] = useState<Record<string, number>>({});
   const [hiddenMiniIds, setHiddenMiniIds] = useState<Record<string, boolean>>({});
+  const [readerSite, setReaderSite] = useState<PlatformEntity | null>(null);
+  const miniIframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
+  const activeReaderRef = useRef<HTMLIFrameElement | null>(null);
 
   // Languages & Folders Mother Tab states
   const [selectedLangId, setSelectedLangId] = useState<string>(
@@ -505,9 +510,7 @@ export const CodolioHub: React.FC = () => {
             {displayedSites.map((plat) => {
               const targetUrl = plat.profileUrl || plat.url;
               const nonce = miniRefreshMap[plat.id] || 0;
-              const proxySrc = `/api/proxy?ctx=${encodeURIComponent(
-                plat.cookieContextId
-              )}&url=${encodeURIComponent(targetUrl)}&_r=${nonce}`;
+              const proxySrc = getEmbedUrl(targetUrl, plat.cookieContextId, { nonce });
               const miniCollapsed = Boolean(hiddenMiniIds[plat.id]);
               const sigCount = plat.savedSignups?.length ?? 0;
 
@@ -585,6 +588,17 @@ export const CodolioHub: React.FC = () => {
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
+                            title="Reader Mode (Live Page Text)"
+                            onClick={() => {
+                              activeReaderRef.current = miniIframeRefs.current[plat.id] || null;
+                              setReaderSite(plat);
+                            }}
+                            className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                          >
+                            <BookOpen className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
                             title="Reload Mini Browser"
                             onClick={() =>
                               setMiniRefreshMap((m) => ({
@@ -609,6 +623,9 @@ export const CodolioHub: React.FC = () => {
                         </div>
                       </div>
                       <iframe
+                        ref={(el) => {
+                          miniIframeRefs.current[plat.id] = el;
+                        }}
                         src={proxySrc}
                         title={`${plat.name} Mini Browser`}
                         className="w-full h-[270px] border-0 bg-white"
@@ -1836,6 +1853,14 @@ export const CodolioHub: React.FC = () => {
         <FullAutofillModal
           platform={autofillSite}
           onClose={() => setAutofillSite(null)}
+        />
+      )}
+      {readerSite && (
+        <EmbeddedReaderModal
+          title={readerSite.name}
+          url={readerSite.profileUrl || readerSite.url}
+          iframeRef={activeReaderRef}
+          onClose={() => setReaderSite(null)}
         />
       )}
     </div>

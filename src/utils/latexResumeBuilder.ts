@@ -5,6 +5,11 @@ import {
   CredentialsAndSettingsState,
   ProofSnippetEntity,
 } from "../types/nexus";
+import {
+  hasCustomBackend,
+  isChromeExtensionRuntime,
+  resolveApiUrl,
+} from "./chromeExtSync";
 
 export type LatexTemplateStyle = "CLASSIC_ATS" | "MODERN_TECH";
 
@@ -402,7 +407,10 @@ export async function tailorLatexDraftWithAi(
     };
   };
 
-  if (settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC) {
+  if (
+    settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC ||
+    (isChromeExtensionRuntime() && !hasCustomBackend())
+  ) {
     return { draft: deterministicTailor(), providerLabel: "Local ATS Keyword Ranker" };
   }
 
@@ -417,7 +425,7 @@ export async function tailorLatexDraftWithAi(
       `Return strictly valid JSON: {"summary":"...","bullets":["...","..."],"coverNote":"..."}`,
     ].join("\n");
 
-    const res = await fetch("/api/ai/synthesize", {
+    const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

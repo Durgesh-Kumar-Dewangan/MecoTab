@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 import { Camera, CameraOff, Check, Copy, Upload } from "lucide-react";
 import { OrvionCapsuleButton } from "../BrandAndPrimitives";
+import { isSidePanelLikeView, openExtensionFullTab } from "../../utils/chromeExtSync";
 
 export const QrScannerPanel: React.FC<{
   onResult: (text: string) => void;
@@ -142,7 +143,15 @@ export const QrScannerPanel: React.FC<{
       </div>
 
       {errorMsg && (
-        <p className="text-[11px] text-amber-500 text-center">{errorMsg}</p>
+        <div className="text-center space-y-2">
+          <p className="text-[11px] text-amber-500">{errorMsg}</p>
+          {isSidePanelLikeView() && (
+            <OrvionCapsuleButton
+              label="Open Full Tab for Camera"
+              onClick={() => openExtensionFullTab()}
+            />
+          )}
+        </div>
       )}
 
       <div className="flex flex-wrap items-center justify-center gap-2">

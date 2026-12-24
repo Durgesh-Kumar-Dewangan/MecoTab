@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Activity,
+  BookOpen,
   ExternalLink,
   Globe,
   KeyRound,
@@ -20,6 +21,8 @@ import {
 import { PlatformManagerModal } from "../workspace/PlatformManagerModal";
 import { FullAutofillModal } from "../workspace/FullAutofillModal";
 import { SocialPublisherPanel } from "../workspace/SocialPublisherPanel";
+import { getEmbedUrl } from "../../utils/chromeExtSync";
+import { EmbeddedReaderModal } from "../browser/EmbeddedReaderModal";
 
 export const SocialHub: React.FC = () => {
   const { platforms, openInAppTab, setShowAnalysisModal } = useNexus();
@@ -36,6 +39,9 @@ export const SocialHub: React.FC = () => {
   const [autofillApp, setAutofillApp] = useState<PlatformEntity | null>(null);
   const [editingApp, setEditingApp] = useState<PlatformEntity | null>(null);
   const [showAddSocial, setShowAddSocial] = useState(false);
+  const [readerApp, setReaderApp] = useState<PlatformEntity | null>(null);
+  const miniIframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
+  const activeReaderRef = useRef<HTMLIFrameElement | null>(null);
 
   const displayed = useMemo(() => {
     if (selectedId === "ALL") return socialPlatforms;
@@ -116,9 +122,7 @@ export const SocialHub: React.FC = () => {
             {displayed.map((app) => {
               const targetUrl = app.profileUrl || app.url;
               const nonce = refreshMap[app.id] || 0;
-              const proxySrc = `/api/proxy?ctx=${encodeURIComponent(
-                app.cookieContextId
-              )}&url=${encodeURIComponent(targetUrl)}&_r=${nonce}`;
+              const proxySrc = getEmbedUrl(targetUrl, app.cookieContextId, { nonce });
               const collapsed = Boolean(collapsedMap[app.id]);
               const sigCount = app.savedSignups?.length ?? 0;
 
@@ -195,6 +199,17 @@ export const SocialHub: React.FC = () => {
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
+                            title="Reader Mode (Live Page Text)"
+                            onClick={() => {
+                              activeReaderRef.current = miniIframeRefs.current[app.id] || null;
+                              setReaderApp(app);
+                            }}
+                            className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                          >
+                            <BookOpen className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() =>
                               setRefreshMap((m) => ({ ...m, [app.id]: (m[app.id] || 0) + 1 }))
                             }
@@ -214,6 +229,9 @@ export const SocialHub: React.FC = () => {
                         </div>
                       </div>
                       <iframe
+                        ref={(el) => {
+                          miniIframeRefs.current[app.id] = el;
+                        }}
                         src={proxySrc}
                         title={`${app.name} Mini Browser`}
                         className="w-full h-[270px] border-0 bg-white"
@@ -261,6 +279,14 @@ export const SocialHub: React.FC = () => {
       )}
       {autofillApp && (
         <FullAutofillModal platform={autofillApp} onClose={() => setAutofillApp(null)} />
+      )}
+      {readerApp && (
+        <EmbeddedReaderModal
+          title={readerApp.name}
+          url={readerApp.profileUrl || readerApp.url}
+          iframeRef={activeReaderRef}
+          onClose={() => setReaderApp(null)}
+        />
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   BarChart3,
   BellRing,
+  BookOpen,
   Brain,
   Building2,
   Calendar,
@@ -52,6 +53,8 @@ import { OfferComparisonPanel } from "./OfferComparisonPanel";
 import { ApplicationAnalyticsPanel } from "./ApplicationAnalyticsPanel";
 import { ColdOutreachGenerator } from "./ColdOutreachGenerator";
 import { SmartPasteParserPanel } from "../workspace/SmartPasteParserPanel";
+import { getEmbedUrl } from "../../utils/chromeExtSync";
+import { EmbeddedReaderModal } from "../browser/EmbeddedReaderModal";
 import {
   GeminiCard,
   GeminiEmptyState,
@@ -160,6 +163,7 @@ export const JobScoutHub: React.FC = () => {
   const [showPasteReply, setShowPasteReply] = useState(false);
   const [pastedReplyText, setPastedReplyText] = useState("");
   const [pastedCompanyHint, setPastedCompanyHint] = useState("");
+  const [showMiniReader, setShowMiniReader] = useState(false);
 
   // Sub-tab 4: Interview Prep & Company Rounds State
   const [selectedPrepRecordId, setSelectedPrepRecordId] = useState<string | null>(null);
@@ -714,13 +718,25 @@ export const JobScoutHub: React.FC = () => {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-[#757B82] dark:text-[#98A0AA]">
                       <span className="truncate font-mono">Mini-Browser: {activeJob.applyUrl}</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowMiniBrowser((v) => !v)}
-                        className="underline cursor-pointer shrink-0"
-                      >
-                        {showMiniBrowser ? "Hide Mini-Browser" : "Show Mini-Browser"}
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {showMiniBrowser && (
+                          <button
+                            type="button"
+                            onClick={() => setShowMiniReader(true)}
+                            className="inline-flex items-center gap-1 underline cursor-pointer text-[#111315] dark:text-[#C6F432]"
+                          >
+                            <BookOpen className="w-3 h-3" />
+                            Reader
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowMiniBrowser((v) => !v)}
+                          className="underline cursor-pointer shrink-0"
+                        >
+                          {showMiniBrowser ? "Hide Mini-Browser" : "Show Mini-Browser"}
+                        </button>
+                      </div>
                     </div>
                     {showMiniBrowser && (
                       <div className="rounded-2xl overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-[#0E1012] h-[300px] sm:h-[420px]">
@@ -728,12 +744,20 @@ export const JobScoutHub: React.FC = () => {
                           ref={miniIframeRef}
                           key={activeJob.id}
                           title={`Apply - ${activeJob.title}`}
-                          src={`/api/proxy?ctx=${encodeURIComponent(`jobscout_${activeJob.companyDomain}`)}&url=${encodeURIComponent(activeJob.applyUrl)}`}
+                          src={getEmbedUrl(activeJob.applyUrl, `jobscout_${activeJob.companyDomain}`)}
                           className="w-full h-full border-0 bg-white"
                         />
                       </div>
                     )}
                   </div>
+                  {showMiniReader && (
+                    <EmbeddedReaderModal
+                      title={`${activeJob.company} — ${activeJob.title}`}
+                      url={activeJob.applyUrl}
+                      iframeRef={miniIframeRef}
+                      onClose={() => setShowMiniReader(false)}
+                    />
+                  )}
                 </GeminiCard>
               )}
             </div>

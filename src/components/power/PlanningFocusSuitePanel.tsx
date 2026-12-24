@@ -20,6 +20,7 @@ import {
   WhiteboardTool,
 } from "../../types/powerSuite";
 import { PowerSuiteState } from "../../utils/usePowerSuiteStore";
+import { isSidePanelLikeView, openExtensionFullTab } from "../../utils/chromeExtSync";
 import {
   deleteVoiceMemo,
   listVoiceMemos,
@@ -748,6 +749,12 @@ export const PlanningFocusSuitePanel: React.FC<Props> = ({ state, setState }) =>
                 filledDark
                 leadingIcon={<Square className="w-3.5 h-3.5" />}
                 onClick={stopRecording}
+              />
+            )}
+            {isSidePanelLikeView() && (
+              <OrvionCapsuleButton
+                label="Full Tab for Mic"
+                onClick={() => openExtensionFullTab()}
               />
             )}
           </div>

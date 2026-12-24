@@ -35,6 +35,18 @@ import { AiBillingTier, AiSynthesisEngine, AppThemeMode } from "../../types/nexu
 import { AI_PROVIDER_PRESETS } from "../../data/seedData";
 import { formatActiveAiLabel } from "../../utils/aiAndGmail";
 import {
+  getBackendBaseUrl,
+  getExtensionRedirectUrl,
+  hasCustomBackend,
+  isChromeExtensionRuntime,
+  isSidePanelLikeView,
+  launchExtensionGmailOAuth,
+  openExtensionAppWindow,
+  openExtensionFullTab,
+  resolveApiUrl,
+  setBackendBaseUrl,
+} from "../../utils/chromeExtSync";
+import {
   acceptWebRtcSyncOffer,
   createWebRtcSyncSender,
   isFileSystemAccessSupported,
@@ -205,10 +217,13 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   const [gmailClientId, setGmailClientId] = useState(settings.gmailClientId);
   const [gmailRedirectUri, setGmailRedirectUri] = useState(
     settings.gmailRedirectUri ||
+      (isChromeExtensionRuntime() ? getExtensionRedirectUrl() : "") ||
       (typeof window !== "undefined" ? `${window.location.origin}/` : "http://localhost:3000/")
   );
   const [gmailEmail, setGmailEmail] = useState(settings.gmailConnectedEmail);
   const [gmailAccessToken, setGmailAccessToken] = useState(settings.gmailAccessToken);
+  const [backendUrlInput, setBackendUrlInput] = useState(() => getBackendBaseUrl());
+  const [backendProbeKey, setBackendProbeKey] = useState(0);
 
   const [tierFilter, setTierFilter] = useState<"ALL" | AiBillingTier>("ALL");
   const [modelInput, setModelInput] = useState(settings.aiModel || "gemini-4-hydrogen");
@@ -222,8 +237,18 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+      setSecretStatus({
+        gemini: false,
+        groq: false,
+        openai: false,
+        customKey: false,
+        customBaseUrl: "",
+      });
+      return;
+    }
     let active = true;
-    fetch("/api/ai/providers")
+    fetch(resolveApiUrl("/api/ai/providers"))
       .then((r) => r.json())
       .then((data: ProviderSecretStatus) => {
         if (active) {
@@ -239,7 +264,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
     return () => {
       active = false;
     };
-  }, [settings.aiCustomBaseUrl]);
+  }, [settings.aiCustomBaseUrl, backendProbeKey]);
 
   useEffect(() => {
     setModelInput(settings.aiModel || "gemini-4-hydrogen");
@@ -358,6 +383,60 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
             ))}
           </div>
         </GeminiCard>
+
+        {/* Optional Local Companion Backend Bridge (Extension Mode) */}
+        {isChromeExtensionRuntime() && (
+          <GeminiCard subtle className="space-y-2.5 !p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Globe className="w-4 h-4 text-[#C6F432]" />
+                <h3 className="text-[14px] font-semibold">Optional Local Server Bridge</h3>
+              </div>
+              <GeminiPill
+                text={hasCustomBackend() ? "Connected URL Set" : "Standalone Mode"}
+                tone={hasCustomBackend() ? "lime" : undefined}
+              />
+            </div>
+            <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
+              Running <code className="font-mono">npm run dev</code> locally? Paste your server URL (e.g.{" "}
+              <code className="font-mono">http://localhost:3000</code>) to unlock live server AI keys, Python execution, and isolated cookie jars inside MecoTab without storing any keys in the extension.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="url"
+                value={backendUrlInput}
+                onChange={(e) => setBackendUrlInput(e.target.value)}
+                placeholder="http://localhost:3000"
+                className="flex-1 min-w-[200px] h-9 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3.5 text-[12px]"
+              />
+              <OrvionCapsuleButton
+                label="Save & Probe"
+                limeFill
+                onClick={() => {
+                  const saved = setBackendBaseUrl(backendUrlInput);
+                  setBackendUrlInput(saved);
+                  setBackendProbeKey((k) => k + 1);
+                  notifyStatus(
+                    saved
+                      ? `Companion backend set to ${saved}`
+                      : "Switched back to standalone extension mode."
+                  );
+                }}
+              />
+              {hasCustomBackend() && (
+                <OrvionCapsuleButton
+                  label="Clear"
+                  onClick={() => {
+                    setBackendBaseUrl("");
+                    setBackendUrlInput("");
+                    setBackendProbeKey((k) => k + 1);
+                    notifyStatus("Cleared companion backend URL.");
+                  }}
+                />
+              )}
+            </div>
+          </GeminiCard>
+        )}
 
         {/* Multi-Provider AI Choice (Paid & Unpaid) */}
         <GeminiCard subtle className="space-y-3 !p-4">
@@ -632,6 +711,12 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                   <OrvionCapsuleButton
                     label="Sync Now"
                     onClick={() => void syncNowToOsFolder()}
+                  />
+                )}
+                {isSidePanelLikeView() && (
+                  <OrvionCapsuleButton
+                    label="Full Tab for Folder"
+                    onClick={() => openExtensionFullTab()}
                   />
                 )}
                 <label className="inline-flex items-center gap-2 text-[11px] font-medium cursor-pointer ml-auto">
@@ -939,6 +1024,13 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                 Keep a draggable ZaQDesk floating icon or companion panel over any screen to jump between sites, open tabs, 1-click autofill, and tap-to-copy every profile field & custom column.
               </p>
               <div className="flex flex-wrap gap-2">
+                {isChromeExtensionRuntime() && (
+                  <OrvionCapsuleButton
+                    label="Pop Out App Window"
+                    limeFill
+                    onClick={() => openExtensionAppWindow()}
+                  />
+                )}
                 <OrvionCapsuleButton
                   label={
                     settings.extensionDockVisible === false
@@ -1390,7 +1482,23 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
               />
             </label>
             <label className="space-y-1">
-              <span className="text-[11px] text-[#757B82]">Redirect URI</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[#757B82]">Redirect URI</span>
+                {isChromeExtensionRuntime() && getExtensionRedirectUrl() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const redir = getExtensionRedirectUrl();
+                      setGmailRedirectUri(redir);
+                      void navigator.clipboard?.writeText(redir);
+                      notifyStatus("Copied Chrome OAuth redirect URI!");
+                    }}
+                    className="text-[10px] font-semibold text-[#111315] dark:text-[#C6F432] underline cursor-pointer"
+                  >
+                    Copy Extension URI
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={gmailRedirectUri}
@@ -1421,7 +1529,29 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {gmailClientId.trim() && (
+            {isChromeExtensionRuntime() && gmailClientId.trim() && (
+              <OrvionCapsuleButton
+                label="Sign In with Chrome OAuth"
+                limeFill
+                onClick={async () => {
+                  const res = await launchExtensionGmailOAuth(gmailClientId);
+                  if (res.ok && res.accessToken) {
+                    setGmailAccessToken(res.accessToken);
+                    saveGmailOAuth(
+                      gmailClientId,
+                      getExtensionRedirectUrl() || gmailRedirectUri,
+                      gmailEmail,
+                      res.accessToken,
+                      true
+                    );
+                    notifyStatus("Gmail OAuth connected via chrome.identity!");
+                  } else {
+                    notifyStatus(res.error || "Gmail OAuth canceled.");
+                  }
+                }}
+              />
+            )}
+            {gmailClientId.trim() && !isChromeExtensionRuntime() && (
               <a
                 href={consentUrl}
                 target="_blank"

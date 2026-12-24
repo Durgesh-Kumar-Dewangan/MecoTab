@@ -50,8 +50,10 @@ import { LatexResumeBuilderModal } from "./components/profile/LatexResumeBuilder
 import { CommandPaletteModal } from "./components/workspace/CommandPaletteModal";
 import { QuickCaptureDrawer } from "./components/workspace/QuickCaptureDrawer";
 import { ZenFocusOverlay } from "./components/workspace/ZenFocusOverlay";
-import { DesktopWindowBar } from "./components/desktop/DesktopWindowBar";
+import { ArizVedAgentWidget } from "./components/agent/ArizVedAgentWidget";
+import { ArizVedFooter } from "./components/layout/ArizVedFooter";
 import { syncProfileToChromeExtension } from "./utils/chromeExtSync";
+import { applyDynamicCanonicalUrl } from "./utils/seo";
 
 const HUB_ITEMS: Array<{
   hub: PrimaryHub;
@@ -98,31 +100,23 @@ const NexusShellContent: React.FC = () => {
     toasts,
     dismissToast,
     profile,
+    answerVault,
+    platforms,
   } = useNexus();
 
+  const [agentOpen, setAgentOpen] = React.useState(false);
+
   React.useEffect(() => {
-    syncProfileToChromeExtension(profile);
-  }, [profile]);
+    applyDynamicCanonicalUrl();
+  }, []);
+
+  React.useEffect(() => {
+    syncProfileToChromeExtension(profile, answerVault, platforms);
+  }, [profile, answerVault, platforms]);
 
   const unreadAlerts = gmailThreads.filter((t) => t.isUnread).length;
   const activePdfDoc =
     pdfDocuments.find((d) => d.id === pdfReader.activeDocumentId) ?? null;
-
-  const isElectron =
-    typeof window !== "undefined" && Boolean(window.zaqdeskDesktop?.isElectron);
-  const [isWinMaximized, setIsWinMaximized] = React.useState(false);
-
-  React.useEffect(() => {
-    const bridge = typeof window !== "undefined" ? window.zaqdeskDesktop : undefined;
-    if (!bridge?.isElectron) return;
-    document.documentElement.classList.add("electron-window");
-    void bridge.isMaximized().then((m) => setIsWinMaximized(Boolean(m)));
-    const unsubscribe = bridge.onMaximizedChange((m) => setIsWinMaximized(Boolean(m)));
-    return () => {
-      document.documentElement.classList.remove("electron-window");
-      unsubscribe();
-    };
-  }, []);
 
   const effectiveShortcuts = getEffectiveShortcuts(settings.keyboardShortcuts);
 
@@ -212,22 +206,7 @@ const NexusShellContent: React.FC = () => {
   const showWeeklyBackupPrompt = msSinceExport > 7 * 86_400_000 && !snoozedRecently;
 
   return (
-    <div
-      className={
-        isElectron
-          ? `h-screen w-screen flex flex-col bg-[#ECEEEF] dark:bg-[#0E1012] text-[#111315] dark:text-[#F3F5F7] overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] ${
-              isWinMaximized ? "rounded-none" : "rounded-[22px] shadow-2xl"
-            }`
-          : "min-h-screen bg-[#ECEEEF] dark:bg-[#0E1012] text-[#111315] dark:text-[#F3F5F7] flex"
-      }
-    >
-      {isElectron && (
-        <DesktopWindowBar
-          isMaximized={isWinMaximized}
-          onMaximizedChange={setIsWinMaximized}
-        />
-      )}
-      <div className={isElectron ? "flex-1 min-h-0 flex overflow-y-auto overflow-x-hidden" : "flex-1 min-w-0 flex"}>
+    <div className="min-h-screen bg-[#ECEEEF] dark:bg-[#0E1012] text-[#111315] dark:text-[#F3F5F7] flex">
       {/* Desktop Left Circular Mini-Rail */}
       <aside className="hidden md:flex flex-col items-center justify-between w-[72px] shrink-0 py-4 border-r border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#16191D] no-print">
         <div className="flex flex-col items-center gap-3">
@@ -472,6 +451,13 @@ const NexusShellContent: React.FC = () => {
             (activePdfDoc ? <PdfReaderScreen doc={activePdfDoc} /> : <PdfLibraryView />)}
           {currentHub === PrimaryHub.PROFILE && <ProfileHub />}
         </main>
+
+        <ArizVedFooter
+          onNavigateHub={setCurrentHub}
+          onOpenSettings={() => setShowSetupScreen(true)}
+          onExportBackup={exportCompleteWorkspaceZip}
+          onOpenAgent={() => setAgentOpen(true)}
+        />
       </div>
 
       {/* Floating Bottom Pill Dock matching attached screenshots */}
@@ -524,10 +510,11 @@ const NexusShellContent: React.FC = () => {
       <QuickCaptureDrawer />
       <ZenFocusOverlay />
       <AnalysisModal />
+      <ArizVedAgentWidget open={agentOpen} onOpenChange={setAgentOpen} />
 
       {/* Floating Toasts */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-20 md:bottom-5 left-3 right-3 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 sm:max-w-sm no-print">
+        <div className="fixed bottom-36 md:bottom-5 left-3 right-3 sm:left-auto sm:right-20 z-50 flex flex-col gap-2 sm:max-w-sm no-print">
           {toasts.map((t) => (
             <div
               key={t.id}
@@ -545,7 +532,6 @@ const NexusShellContent: React.FC = () => {
           ))}
         </div>
       )}
-      </div>
     </div>
   );
 };

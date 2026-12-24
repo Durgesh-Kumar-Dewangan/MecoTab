@@ -14,6 +14,11 @@ import {
   ProofSnippetEntity,
   ReplySignal,
 } from "../types/nexus";
+import {
+  hasCustomBackend,
+  isChromeExtensionRuntime,
+  resolveApiUrl,
+} from "./chromeExtSync";
 
 export function computeLocalMatch(job: JobListingEntity, profile: CandidateProfileEntity) {
   const reqTokens = job.requirementsCsv
@@ -138,7 +143,10 @@ export async function analyzeAndSynthesizeJobApplication(
   const fieldMappings = buildDryRunMappings(job, profile, vaultAnswers, proofSnippets);
   const localDraft = buildLocalCoverNote(job, profile, proofSnippets, localMatch.matched);
 
-  if (settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC) {
+  if (
+    settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC ||
+    (isChromeExtensionRuntime() && !hasCustomBackend())
+  ) {
     return {
       scorePercent: localMatch.score,
       matchedKeywords: localMatch.matched,
@@ -163,7 +171,7 @@ export async function analyzeAndSynthesizeJobApplication(
   ].join("\n");
 
   try {
-    const res = await fetch("/api/ai/synthesize", {
+    const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -252,7 +260,10 @@ export async function generateAiFormAnswer(
           .filter(Boolean)
           .join(" ");
 
-  if (settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC) {
+  if (
+    settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC ||
+    (isChromeExtensionRuntime() && !hasCustomBackend())
+  ) {
     return {
       answer: localAnswer,
       providerLabel: "Local Deterministic Engine",
@@ -260,7 +271,7 @@ export async function generateAiFormAnswer(
   }
 
   try {
-    const res = await fetch("/api/ai/answer", {
+    const res = await fetch(resolveApiUrl("/api/ai/answer"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -317,7 +328,10 @@ export async function generateAiProfileSummary(
     .filter(Boolean)
     .join(" ");
 
-  if (settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC) {
+  if (
+    settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC ||
+    (isChromeExtensionRuntime() && !hasCustomBackend())
+  ) {
     return { summary: localSummary, providerLabel: "Local Deterministic Engine" };
   }
 
@@ -336,7 +350,7 @@ export async function generateAiProfileSummary(
     .join("\n");
 
   try {
-    const res = await fetch("/api/ai/synthesize", {
+    const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

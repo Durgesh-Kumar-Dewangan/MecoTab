@@ -15,6 +15,14 @@ import {
 import { PlatformEntity, PlatformSignupRecord } from "../../types/nexus";
 import { useNexus } from "../../context/NexusContext";
 import {
+  clearChromeCookiesForUrl,
+  getChromeCookiesForUrl,
+  hasCustomBackend,
+  isChromeExtensionRuntime,
+  openInIncognitoWindow,
+  resolveApiUrl,
+} from "../../utils/chromeExtSync";
+import {
   GeminiCard,
   GeminiFilterPill,
   GeminiPill,
@@ -67,7 +75,14 @@ export const FullAutofillModal: React.FC<{
 
   useEffect(() => {
     if (!platform?.cookieContextId) return;
-    fetch(`/api/proxy/session?ctx=${encodeURIComponent(platform.cookieContextId)}`)
+    if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+      if (!platform.url) return;
+      void getChromeCookiesForUrl(platform.url).then((info) => {
+        setSessionCookies(info);
+      });
+      return;
+    }
+    fetch(resolveApiUrl(`/api/proxy/session?ctx=${encodeURIComponent(platform.cookieContextId)}`))
       .then((r) => r.json())
       .then((data: { cookieCount?: number; domains?: string[] }) => {
         setSessionCookies({
@@ -78,7 +93,7 @@ export const FullAutofillModal: React.FC<{
       .catch(() => {
         // Ignore session fetch error
       });
-  }, [platform?.cookieContextId]);
+  }, [platform?.cookieContextId, platform?.url]);
 
   const customColumns = profile.customColumns ?? [];
   const savedImages = profile.savedImages ?? [];
@@ -95,9 +110,18 @@ export const FullAutofillModal: React.FC<{
 
   const clearIsolatedCookies = async () => {
     if (!platform?.cookieContextId) return;
-    await fetch(`/api/proxy/session?ctx=${encodeURIComponent(platform.cookieContextId)}`, {
-      method: "DELETE",
-    });
+    if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+      const removed = await clearChromeCookiesForUrl(platform.url);
+      setSessionCookies({ count: 0, domains: [] });
+      notifyStatus(`Cleared ${removed} Chrome cookie(s) for ${platform.name}`);
+      return;
+    }
+    await fetch(
+      resolveApiUrl(`/api/proxy/session?ctx=${encodeURIComponent(platform.cookieContextId)}`),
+      {
+        method: "DELETE",
+      }
+    );
     setSessionCookies({ count: 0, domains: [] });
     notifyStatus(`Cleared isolated cookies for ${platform.name}`);
   };
@@ -166,18 +190,30 @@ export const FullAutofillModal: React.FC<{
             )}
           </div>
           {platform && (
-            <div className="flex items-center gap-2 text-[11px] text-[#757B82]">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#757B82]">
               <span className="inline-flex items-center gap-1">
                 <Cookie className="w-3.5 h-3.5 text-[#C6F432]" />
-                {sessionCookies.count} isolated session cookies
+                {sessionCookies.count}{" "}
+                {isChromeExtensionRuntime() && !hasCustomBackend()
+                  ? "Chrome domain cookies"
+                  : "isolated session cookies"}
               </span>
+              {isChromeExtensionRuntime() && platform.url && (
+                <button
+                  type="button"
+                  onClick={() => void openInIncognitoWindow(platform.url)}
+                  className="text-[#111315] dark:text-[#C6F432] underline cursor-pointer"
+                >
+                  Open Incognito Login
+                </button>
+              )}
               {sessionCookies.count > 0 && (
                 <button
                   type="button"
                   onClick={() => void clearIsolatedCookies()}
                   className="text-[#DC2626] underline cursor-pointer"
                 >
-                  Reset Session
+                  Reset Cookies
                 </button>
               )}
             </div>

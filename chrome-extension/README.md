@@ -1,23 +1,22 @@
-# ZaQDesk — Standalone Chrome Extension (Manifest V3)
+# MecoTab — Standalone Chrome Extension (Manifest V3)
 
-Load this entire folder directly into Google Chrome, Edge, or Brave — **no terminal, no Node.js, and no server required** for all local-first features.
+Load this entire folder directly into Google Chrome, Edge, or Brave — **no terminal, no Node.js, and no proxy server required**.
 
 ## Install in Chrome (30 Seconds)
 
 1. Open Chrome and go to **`chrome://extensions`**.
 2. Turn ON **Developer mode** (top-right toggle).
 3. Click **Load unpacked** and select this **`chrome-extension`** folder.
-4. **ZaQDesk automatically opens as a pinned full-view tab** (and reopens pinned every time Chrome starts). You can also pin the **ZaQDesk** icon in your toolbar for Side Panel, Quick Copy, and 1-Click Autofill access!
+4. **MecoTab automatically opens as a pinned full-view tab** (and reopens pinned on every Chrome startup). Pin the **MecoTab** icon in your toolbar for instant Side Panel, Quick Copy, and 1-Click Autofill access!
 
-## What You Get Inside This Extension
+## Browser & Workspace Features Included
 
-- **Open Full ZaQDesk Workspace** — runs the complete ZaQDesk app in its own tab (Workspace, Jobs, Smart Paste-Parser `"Clean & Fill"`, Developer, Social, Gmail, Study PDF, Profile, Power Suite, Kanban, Clipboard Shelf, Command Palette `Ctrl/Cmd+K`, Quick Capture, Zen Mode, PDF Toolkit, Image Compressor, Whiteboard, Voice Memos, Encrypted Vault, CSV/ICS exports, etc.).
-- **Open in Chrome Side Panel** — dock the entire ZaQDesk workspace right beside any job portal or website.
-- **1-Click Autofill Active Tab** — fill LinkedIn, Greenhouse, Lever, Workday, Wellfound, and any web form straight from your synced ZaQDesk Candidate Profile & Custom Columns (also available via right-click menu).
-- **Quick Copy Profile Chips** — copy Name, Email, Phone, LinkedIn, GitHub, Portfolio, and custom columns straight from the toolbar popup.
-- **100% Local Persistence** — all workspace data stays inside Chrome's `localStorage`, `IndexedDB`, and `chrome.storage.local` with unlimited storage enabled.
+- **Live Built-In Multi-Tab Browser (No Proxy Server Needed!)** — Uses Chrome MV3 `declarativeNetRequest` (`rules.json`) so real websites (LinkedIn, Wellfound, GitHub, Google, Internshala, Unstop, Greenhouse, Lever, etc.) open directly inside MecoTab's multi-tab browser with Back, Forward, Reload, Zoom, Desktop/Mobile viewport, Reader Mode, Bookmarks, History, JD Capture, **1-Click Open in Real Chrome Tab**, and live tab thumbnails.
+- **Real In-Frame & Active-Tab Autofill** — `content.js` runs with `all_frames: true` so 1-Click Autofill and signup credential capture work both inside MecoTab's embedded browser AND on any normal Chrome tab (popup + right-click menu).
+- **Pinned Full-View Tab + Chrome Side Panel** — runs the complete workspace side-by-side with any website or pinned as your permanent browser home tab.
+- **All Local-First Tools** — Workspace, Jobs, Smart Paste-Parser (`"Clean & Fill"`), Developer, Social, Gmail, Study PDF, Profile, Power Suite, Kanban, Clipboard Shelf, Command Palette (`Ctrl/Cmd+K`), Quick Capture, Zen Mode, PDF Toolkit, Image Compressor, Markdown Wiki, Whiteboard, Voice Memos, Encrypted Vault, CSV/ICS exports, Analytics, Flashcards, and DSA Tracker.
 
-> **Note:** Features that call server-side backend routes (`/api/proxy`, `/api/ai/*` server keys, live Google Search job grounding, and Python/Node execution in the Dev Runner) require running the local `server.ts` backend. Every local-first feature works 100% offline inside the extension!
+> **Note:** Only backend-key AI routes (`/api/ai/*`, live Google Search job grounding, and local `node`/`python3` execution in Dev Runner) require the optional `server.ts` backend. All browser, autofill, and local-first features run natively inside Chrome!
 
 ## Rebuild After Editing Source Code
 
@@ -25,4 +24,4 @@ From the project root:
 ```bash
 npm run build:chrome-ext
 ```
-Then click the **reload** icon on ZaQDesk inside `chrome://extensions`.
+Then click the **reload** icon on **MecoTab** inside `chrome://extensions`.
