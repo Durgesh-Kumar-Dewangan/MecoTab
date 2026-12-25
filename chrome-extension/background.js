@@ -136,19 +136,38 @@ async function openStandaloneAppWindow() {
 }
 
 async function findTargetWebTab() {
-  // 1. Prefer active non-extension http(s) tab in the current window
-  const activeCurrent = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (activeCurrent[0] && isControllableWebUrl(activeCurrent[0].url)) {
-    return activeCurrent[0];
+  // 1. Prefer active controllable http(s) tab in the last focused normal browser window (works cleanly with Side Panel!)
+  try {
+    const activeFocused = await chrome.tabs.query({
+      active: true,
+      lastFocusedWindow: true,
+      windowType: "normal",
+    });
+    if (activeFocused[0] && isControllableWebUrl(activeFocused[0].url)) {
+      return activeFocused[0];
+    }
+  } catch {
+    // Fallback below
   }
-  // 2. Otherwise pick the most recently accessed non-extension http(s) tab in the current window
-  const currentWinTabs = await chrome.tabs.query({ currentWindow: true });
-  const webCurrent = currentWinTabs
-    .filter((t) => typeof t.id === "number" && isControllableWebUrl(t.url))
-    .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
-  if (webCurrent.length > 0) return webCurrent[0];
 
-  // 3. Fallback across all windows
+  // 2. Check active tab in current window
+  try {
+    const activeCurrent = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (activeCurrent[0] && isControllableWebUrl(activeCurrent[0].url)) {
+      return activeCurrent[0];
+    }
+  } catch {
+    // Fallback below
+  }
+
+  // 3. Most recently active controllable tab across normal windows
+  const allNormal = await chrome.tabs.query({ windowType: "normal" });
+  const activeNormal = allNormal
+    .filter((t) => t.active && typeof t.id === "number" && isControllableWebUrl(t.url))
+    .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  if (activeNormal.length > 0) return activeNormal[0];
+
+  // 4. Most recently accessed controllable http(s) tab anywhere
   const allTabs = await chrome.tabs.query({});
   const webAll = allTabs
     .filter((t) => typeof t.id === "number" && isControllableWebUrl(t.url))
@@ -156,19 +175,22 @@ async function findTargetWebTab() {
   return webAll[0] || null;
 }
 
-async function sendMessageWithInject(tabId, message) {
+async function ensureContentScriptAllFrames(tabId) {
   try {
-    return await chrome.tabs.sendMessage(tabId, message);
-  } catch {
-    try {
+    const check = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: () => Boolean(window.__mecotabRunAutofill),
+    });
+    const missingAny = !check || check.some((entry) => !entry.result);
+    if (missingAny) {
       await chrome.scripting.executeScript({
         target: { tabId, allFrames: true },
         files: ["content.js"],
       });
-      return await chrome.tabs.sendMessage(tabId, message);
-    } catch (err) {
-      return { ok: false, filledCount: 0, filledFields: [], error: String(err?.message || err || "Restricted page") };
     }
+    return true;
+  } catch (err) {
+    return String(err?.message || err || "Restricted page");
   }
 }
 
@@ -176,19 +198,99 @@ async function triggerAutofillOnTab(tabId, options = {}) {
   if (typeof tabId !== "number") {
     return { ok: false, filledCount: 0, filledFields: [], error: "No tab selected." };
   }
-  const payload =
-    options && Object.keys(options).length > 0
-      ? { type: "MECOTAB_AGENT_AUTOFILL", ...options }
-      : { type: "MECOTAB_AUTOFILL_NOW" };
-  const res = await sendMessageWithInject(tabId, payload);
-  return {
-    ok: Boolean(res && res.error === undefined),
-    filledCount: Number(res?.filledCount || 0),
-    filledFields: Array.isArray(res?.filledFields) ? res.filledFields : [],
-    matchedLogin: res?.matchedLogin || "",
-    submitted: Boolean(res?.submitted),
-    error: res?.error,
-  };
+  const injected = await ensureContentScriptAllFrames(tabId);
+  if (injected !== true) {
+    return { ok: false, filledCount: 0, filledFields: [], error: injected };
+  }
+  try {
+    const execResults = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: async (opts) => {
+        if (typeof window.__mecotabRunAutofill !== "function") return null;
+        return await window.__mecotabRunAutofill(opts || {});
+      },
+      args: [options || {}],
+    });
+    let totalFilled = 0;
+    const fieldsSet = new Set();
+    let matchedLogin = "";
+    let submitted = false;
+    for (const item of execResults || []) {
+      const r = item?.result;
+      if (!r || typeof r !== "object") continue;
+      totalFilled += Number(r.filledCount || 0);
+      if (Array.isArray(r.filledFields)) {
+        for (const name of r.filledFields) {
+          if (name && fieldsSet.size < 25) fieldsSet.add(String(name));
+        }
+      }
+      if (!matchedLogin && r.matchedLogin) matchedLogin = String(r.matchedLogin);
+      if (r.submitted) submitted = true;
+    }
+    return {
+      ok: true,
+      filledCount: totalFilled,
+      filledFields: Array.from(fieldsSet),
+      matchedLogin,
+      submitted,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      filledCount: 0,
+      filledFields: [],
+      error: String(err?.message || err || "Autofill failed on this page."),
+    };
+  }
+}
+
+async function inspectUnfilledFieldsOnTab(tabId) {
+  const injected = await ensureContentScriptAllFrames(tabId);
+  if (injected !== true) return { ok: false, fields: [], error: injected };
+  try {
+    const execResults = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: () => (typeof window.__mecotabInspectFields === "function" ? window.__mecotabInspectFields() : []),
+    });
+    const merged = [];
+    for (const item of execResults || []) {
+      const list = Array.isArray(item?.result) ? item.result : [];
+      for (const f of list) {
+        if (f && f.id && merged.length < 35) {
+          merged.push({ ...f, frameId: item.frameId });
+        }
+      }
+    }
+    return { ok: true, fields: merged };
+  } catch (err) {
+    return { ok: false, fields: [], error: String(err?.message || err) };
+  }
+}
+
+async function applyFieldMapOnTab(tabId, mapping) {
+  const injected = await ensureContentScriptAllFrames(tabId);
+  if (injected !== true) return { ok: false, filledCount: 0, filledFields: [], error: injected };
+  try {
+    const execResults = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: (mapObj) =>
+        typeof window.__mecotabApplyFieldMap === "function"
+          ? window.__mecotabApplyFieldMap(mapObj)
+          : { filledCount: 0, filledFields: [] },
+      args: [mapping || {}],
+    });
+    let totalFilled = 0;
+    const names = [];
+    for (const item of execResults || []) {
+      const r = item?.result;
+      if (!r) continue;
+      totalFilled += Number(r.filledCount || 0);
+      if (Array.isArray(r.filledFields)) names.push(...r.filledFields);
+    }
+    return { ok: true, filledCount: totalFilled, filledFields: names.slice(0, 20) };
+  } catch (err) {
+    return { ok: false, filledCount: 0, filledFields: [], error: String(err?.message || err) };
+  }
 }
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -293,12 +395,48 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         overrideFields: msg.overrideFields && typeof msg.overrideFields === "object" ? msg.overrideFields : undefined,
         customColumns: Array.isArray(msg.customColumns) ? msg.customColumns : undefined,
         answerVault: Array.isArray(msg.answerVault) ? msg.answerVault : undefined,
+        autofillPersona: typeof msg.autofillPersona === "string" ? msg.autofillPersona : undefined,
         autoLogin: Boolean(msg.autoLogin),
         includePassword: Boolean(msg.includePassword),
         submitForm: Boolean(msg.submitForm),
         loginCredentials:
           msg.loginCredentials && typeof msg.loginCredentials === "object" ? msg.loginCredentials : undefined,
       });
+      sendResponse({
+        ...res,
+        tabId: target.id,
+        tabUrl: target.url || "",
+        tabTitle: target.title || "",
+      });
+    });
+    return true;
+  }
+
+  if (msg.type === "MECOTAB_AGENT_INSPECT_FIELDS") {
+    findTargetWebTab().then(async (target) => {
+      if (!target?.id) {
+        sendResponse({ ok: false, tabId: null, tabUrl: "", tabTitle: "", fields: [], error: "No open website tab found." });
+        return;
+      }
+      const res = await inspectUnfilledFieldsOnTab(target.id);
+      sendResponse({
+        ...res,
+        tabId: target.id,
+        tabUrl: target.url || "",
+        tabTitle: target.title || "",
+      });
+    });
+    return true;
+  }
+
+  if (msg.type === "MECOTAB_AGENT_APPLY_FIELD_MAP") {
+    findTargetWebTab().then(async (target) => {
+      if (!target?.id) {
+        sendResponse({ ok: false, filledCount: 0, filledFields: [], error: "No open website tab found." });
+        return;
+      }
+      const mapping = msg.mapping && typeof msg.mapping === "object" ? msg.mapping : {};
+      const res = await applyFieldMapOnTab(target.id, mapping);
       sendResponse({
         ...res,
         tabId: target.id,

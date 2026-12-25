@@ -8,19 +8,23 @@ import {
   Folder,
   GitBranch,
   Globe,
+  LayoutGrid,
   Maximize2,
   Minimize2,
+  Minus,
   Pencil,
   Plus,
   RotateCcw,
   Rows2,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
   UserCheck,
   Wand2,
   X,
+  ZoomIn,
 } from "lucide-react";
 import {
   ApplicationStage,
@@ -31,6 +35,7 @@ import {
 } from "../../types/nexus";
 import { useNexus } from "../../context/NexusContext";
 import { getEmbedUrl } from "../../utils/chromeExtSync";
+import { recordActivity } from "../../utils/activityHistory";
 import { EmbeddedReaderModal } from "../browser/EmbeddedReaderModal";
 import {
   GeminiCard,
@@ -98,6 +103,47 @@ export const MultiPaneHub: React.FC = () => {
     detected?: { email?: string; handle?: string; url?: string } | null;
     fillFn?: (customEmail?: string, customHandle?: string) => void;
   } | null>(null);
+  const [showGridMenu, setShowGridMenu] = useState(false);
+  const [gridPrefs, setGridPrefs] = useState<{
+    mode: "auto" | "fixed";
+    cols: number;
+    equalHeight: boolean;
+  }>(() => {
+    try {
+      const raw = localStorage.getItem("mecotab_pane_grid_prefs");
+      if (raw) {
+        const p = JSON.parse(raw) as { mode?: string; cols?: number; equalHeight?: boolean };
+        return {
+          mode: p.mode === "fixed" ? "fixed" : "auto",
+          cols: typeof p.cols === "number" ? Math.max(1, Math.min(8, Math.round(p.cols))) : 2,
+          equalHeight: p.equalHeight !== false,
+        };
+      }
+    } catch {
+      // default below
+    }
+    return { mode: "auto", cols: 2, equalHeight: true };
+  });
+  const updateGridPrefs = (
+    patch: Partial<{ mode: "auto" | "fixed"; cols: number; equalHeight: boolean }>
+  ) => {
+    if (!filter.splitPaneMode && (patch.mode || patch.cols !== undefined)) {
+      toggleSplitPaneMode();
+    }
+    setGridPrefs((prev) => {
+      const next = {
+        ...prev,
+        ...patch,
+        cols: Math.max(1, Math.min(8, Math.round(patch.cols ?? prev.cols))),
+      };
+      try {
+        localStorage.setItem("mecotab_pane_grid_prefs", JSON.stringify(next));
+      } catch {
+        // ignore quota
+      }
+      return next;
+    });
+  };
 
   const visiblePlatforms = useMemo(() => {
     let list = platforms.filter((p) => p.isEnabled);
@@ -373,13 +419,133 @@ export const MultiPaneHub: React.FC = () => {
                 : `${visiblePlatforms.length} active • isolated contexts`
             }
             trailing={
-              <div className="flex items-center gap-2">
+              <div className="relative flex items-center gap-2">
                 {filter.focusedPlatformId && (
                   <OrvionCapsuleButton
                     label="Show All Panes"
                     onClick={() => focusPlatform(null)}
                   />
                 )}
+
+                {/* Custom Tab Grid Layout Icon & Popover */}
+                <button
+                  type="button"
+                  onClick={() => setShowGridMenu((v) => !v)}
+                  title="Custom Pane Grid Layout (Auto, 2, 4, or any count)"
+                  aria-label="Custom Pane Grid Layout"
+                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-[12px] font-semibold cursor-pointer transition-colors ${
+                    showGridMenu
+                      ? "bg-[#111315] text-[#C6F432] border-[#C6F432] dark:bg-[#C6F432] dark:text-[#111315]"
+                      : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A] text-[#111315] dark:text-[#F3F5F7] hover:border-[#C6F432]"
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span className="tabular-nums">
+                    {gridPrefs.mode === "auto" ? "Auto" : `${gridPrefs.cols} Grid`}
+                  </span>
+                </button>
+
+                {showGridMenu && (
+                  <div className="absolute right-0 top-11 z-30 w-[264px] rounded-2xl bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] shadow-2xl p-3 space-y-2.5 text-[11.5px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#111315] dark:text-white">
+                        Pane Grid Layout
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Close grid menu"
+                        onClick={() => setShowGridMenu(false)}
+                        className="w-6 h-6 rounded-full hover:bg-[#ECEEEF] dark:hover:bg-[#232830] flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => updateGridPrefs({ mode: "auto" })}
+                      className={`w-full h-8 rounded-xl font-semibold flex items-center justify-center gap-1.5 cursor-pointer border ${
+                        gridPrefs.mode === "auto"
+                          ? "bg-[#C6F432] text-[#111315] border-transparent"
+                          : "bg-[#F6F7F7] dark:bg-[#1D2126] border-[#E0E3E6] dark:border-[#2B313A]"
+                      }`}
+                    >
+                      Auto-Fit Grid (As Per Screen Size)
+                    </button>
+
+                    <div className="space-y-1">
+                      <span className="text-[10.5px] text-[#757B82] font-medium">
+                        Columns Per Row:
+                      </span>
+                      <div className="grid grid-cols-6 gap-1">
+                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => updateGridPrefs({ mode: "fixed", cols: n })}
+                            className={`h-8 rounded-lg font-bold tabular-nums cursor-pointer border ${
+                              gridPrefs.mode === "fixed" && gridPrefs.cols === n
+                                ? "bg-[#111315] text-[#C6F432] border-[#C6F432] dark:bg-[#C6F432] dark:text-[#111315]"
+                                : "bg-[#F6F7F7] dark:bg-[#1D2126] border-[#E0E3E6] dark:border-[#2B313A]"
+                            }`}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[10.5px] text-[#757B82] font-medium">
+                        Custom count (1–8):
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateGridPrefs({ mode: "fixed", cols: gridPrefs.cols - 1 })
+                          }
+                          className="w-7 h-7 rounded-lg bg-[#F6F7F7] dark:bg-[#1D2126] border border-[#E0E3E6] dark:border-[#2B313A] font-bold cursor-pointer"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          max={8}
+                          value={gridPrefs.cols}
+                          onChange={(e) =>
+                            updateGridPrefs({
+                              mode: "fixed",
+                              cols: Number(e.target.value) || 1,
+                            })
+                          }
+                          className="w-11 h-7 rounded-lg bg-[#F6F7F7] dark:bg-[#1D2126] border border-[#E0E3E6] dark:border-[#2B313A] text-center font-bold tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateGridPrefs({ mode: "fixed", cols: gridPrefs.cols + 1 })
+                          }
+                          className="w-7 h-7 rounded-lg bg-[#F6F7F7] dark:bg-[#1D2126] border border-[#E0E3E6] dark:border-[#2B313A] font-bold cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#E0E3E6] dark:border-[#2B313A] cursor-pointer select-none">
+                      <span className="text-[11px] font-medium">Keep Uniform Pane Size</span>
+                      <input
+                        type="checkbox"
+                        checked={gridPrefs.equalHeight}
+                        onChange={(e) => updateGridPrefs({ equalHeight: e.target.checked })}
+                        className="accent-[#C6F432]"
+                      />
+                    </label>
+                  </div>
+                )}
+
                 <OrvionCapsuleButton
                   label="All Autofill"
                   limeFill
@@ -406,9 +572,20 @@ export const MultiPaneHub: React.FC = () => {
             />
           ) : (
             <div
+              style={
+                !filter.focusedPlatformId && filter.splitPaneMode
+                  ? gridPrefs.mode === "auto"
+                    ? {
+                        gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))",
+                      }
+                    : {
+                        gridTemplateColumns: `repeat(${gridPrefs.cols}, minmax(0, 1fr))`,
+                      }
+                  : undefined
+              }
               className={
                 filter.splitPaneMode && !filter.focusedPlatformId
-                  ? "grid grid-cols-1 lg:grid-cols-2 gap-4"
+                  ? `grid gap-4 ${gridPrefs.equalHeight ? "items-stretch" : "items-start"}`
                   : "space-y-4"
               }
             >
@@ -707,11 +884,47 @@ const PlatformPaneCard: React.FC<{
   const [captureTitle, setCaptureTitle] = useState("");
   const [showCaptureInput, setShowCaptureInput] = useState(false);
   const [showReader, setShowReader] = useState(false);
+  const [showViewControls, setShowViewControls] = useState(false);
+  const [viewZoom, setViewZoom] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem("mecotab_pane_view_prefs");
+      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
+      const saved = map[platform.id]?.zoom;
+      return typeof saved === "number" && saved >= 0.4 && saved <= 1.5 ? saved : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [viewWidthMode, setViewWidthMode] = useState<"auto" | "desktop" | "tablet" | "mobile">(() => {
+    try {
+      const raw = localStorage.getItem("mecotab_pane_view_prefs");
+      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
+      const saved = map[platform.id]?.widthMode;
+      if (saved === "desktop" || saved === "tablet" || saved === "mobile") return saved;
+    } catch {
+      // default auto
+    }
+    return "auto";
+  });
   const [detectedSignup, setDetectedSignup] = useState<{
     email?: string;
     handle?: string;
     url?: string;
   } | null>(null);
+
+  const persistPaneView = (nextZoom: number, nextWidth: "auto" | "desktop" | "tablet" | "mobile") => {
+    const clamped = Math.max(0.4, Math.min(1.5, Number(nextZoom.toFixed(2))));
+    setViewZoom(clamped);
+    setViewWidthMode(nextWidth);
+    try {
+      const raw = localStorage.getItem("mecotab_pane_view_prefs");
+      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
+      map[platform.id] = { zoom: clamped, widthMode: nextWidth };
+      localStorage.setItem("mecotab_pane_view_prefs", JSON.stringify(map));
+    } catch {
+      // ignore storage quota
+    }
+  };
 
   const livePreviewActive = platform.livePreviewEnabled ?? true;
 
@@ -769,6 +982,11 @@ const PlatformPaneCard: React.FC<{
     if (customEmail) payload.fields.email = customEmail;
     if (customHandle) payload.fields.handle = customHandle;
     iframeRef.current.contentWindow.postMessage(payload, "*");
+    recordActivity({
+      category: "AUTOFILL",
+      title: `Autofill triggered on ${platform.name}`,
+      target: platform.name,
+    });
   };
 
   const categoryLabel =
@@ -815,6 +1033,14 @@ const PlatformPaneCard: React.FC<{
               onClick={() => setShowReader(true)}
             />
           )}
+          {livePreviewActive && (
+            <MiniIconButton
+              icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
+              title={`Resize Website View (${Math.round(viewZoom * 100)}%)`}
+              selected={showViewControls || viewZoom !== 1 || viewWidthMode !== "auto"}
+              onClick={() => setShowViewControls((v) => !v)}
+            />
+          )}
           <MiniIconButton
             icon={<Globe className="w-3.5 h-3.5" />}
             title="Toggle Internal Live Web View"
@@ -835,7 +1061,7 @@ const PlatformPaneCard: React.FC<{
         </div>
       </div>
 
-      {/* Embedded Live Website Frame inside Platform Pane */}
+      {/* Embedded Live Website Frame inside Platform Pane (Fixed outer box size!) */}
       {livePreviewActive && (
         <div className="space-y-2">
           <div
@@ -843,13 +1069,151 @@ const PlatformPaneCard: React.FC<{
               isFocused ? "h-[460px]" : "h-[330px]"
             }`}
           >
-            <iframe
-              ref={iframeRef}
-              src={proxyUrl}
-              title={`${platform.name} internal live pane`}
-              className="w-full h-full border-0 bg-white"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-            />
+            {/* Subtle Floating Toggle Badge INSIDE viewport corner (stays tiny until toggled) */}
+            {!showViewControls && (
+              <button
+                type="button"
+                onClick={() => setShowViewControls(true)}
+                title="Resize website view inside this pane (keeps tab window size fixed)"
+                className="absolute top-2 right-2 z-20 inline-flex items-center gap-1 h-7 px-2 rounded-full bg-[#111315]/80 hover:bg-[#111315] text-white backdrop-blur-md border border-white/15 text-[10px] font-semibold cursor-pointer transition-opacity opacity-70 hover:opacity-100"
+              >
+                <ZoomIn className="w-3 h-3 text-[#C6F432]" />
+                {viewZoom !== 1 || viewWidthMode !== "auto"
+                  ? `${Math.round(viewZoom * 100)}%`
+                  : ""}
+              </button>
+            )}
+
+            {/* Collapsible Overlay Resize Controls INSIDE pane — zero layout shift! */}
+            {showViewControls && (
+              <div className="absolute top-2 left-2 right-2 z-20 rounded-2xl bg-[#111315]/92 backdrop-blur-md border border-[#2B313A] px-3 py-2.5 text-white shadow-xl space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold flex items-center gap-1.5">
+                    <ZoomIn className="w-3.5 h-3.5 text-[#C6F432]" />
+                    Website View Scale
+                    <span className="text-[#C6F432] font-mono tabular-nums">
+                      {Math.round(viewZoom * 100)}%
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => persistPaneView(1, "auto")}
+                      className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-medium cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Hide resize controls"
+                      onClick={() => setShowViewControls(false)}
+                      className="w-6 h-6 rounded-full bg-white/10 hover:bg-[#C6F432] hover:text-[#111315] flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Zoom out website view"
+                    onClick={() => persistPaneView(viewZoom - 0.1, viewWidthMode)}
+                    className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <input
+                    type="range"
+                    min={40}
+                    max={150}
+                    step={5}
+                    value={Math.round(viewZoom * 100)}
+                    onChange={(e) => persistPaneView(Number(e.target.value) / 100, viewWidthMode)}
+                    className="flex-1 accent-[#C6F432] cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Zoom in website view"
+                    onClick={() => persistPaneView(viewZoom + 0.1, viewWidthMode)}
+                    className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[0.5, 0.65, 0.75, 0.9, 1, 1.25].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => persistPaneView(preset, viewWidthMode)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer ${
+                          Math.abs(viewZoom - preset) < 0.03
+                            ? "bg-[#C6F432] text-[#111315]"
+                            : "bg-white/10 text-white/80 hover:bg-white/20"
+                        }`}
+                      >
+                        {Math.round(preset * 100)}%
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: "auto", label: "Auto" },
+                        { id: "desktop", label: "1280px" },
+                        { id: "tablet", label: "768px" },
+                        { id: "mobile", label: "390px" },
+                      ] as const
+                    ).map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() =>
+                          persistPaneView(
+                            w.id === "desktop" && viewZoom === 1 ? 0.5 : viewZoom,
+                            w.id
+                          )
+                        }
+                        className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold cursor-pointer ${
+                          viewWidthMode === w.id
+                            ? "bg-white text-[#111315]"
+                            : "bg-white/10 text-white/75 hover:bg-white/20"
+                        }`}
+                      >
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="w-full h-full overflow-auto">
+              <iframe
+                ref={iframeRef}
+                src={proxyUrl}
+                title={`${platform.name} internal live pane`}
+                style={{
+                  transform: viewZoom === 1 ? undefined : `scale(${viewZoom})`,
+                  transformOrigin: "top left",
+                  width:
+                    viewWidthMode === "desktop"
+                      ? "1280px"
+                      : viewWidthMode === "tablet"
+                      ? "768px"
+                      : viewWidthMode === "mobile"
+                      ? "390px"
+                      : `${(100 / viewZoom).toFixed(2)}%`,
+                  height: `${(100 / viewZoom).toFixed(2)}%`,
+                }}
+                className="border-0 bg-white block"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              />
+            </div>
           </div>
 
           {detectedSignup && (

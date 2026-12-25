@@ -1,5 +1,6 @@
 import React from "react";
 import { PrimaryHub } from "../../types/nexus";
+import { ArizVedMotionWordmark } from "./ArizVedMotionWordmark";
 
 interface ArizVedFooterProps {
   onNavigateHub: (hub: PrimaryHub) => void;
@@ -156,49 +157,8 @@ export const ArizVedFooter: React.FC<ArizVedFooterProps> = ({
           </div>
         </div>
 
-        {/* Giant Halftone Dotted Wordmark: ArizVed */}
-        <div className="mt-10 sm:mt-14 mb-6 sm:mb-8 select-none overflow-hidden" aria-label="ArizVed">
-          <svg
-            viewBox="0 0 1120 220"
-            className="w-full h-auto block"
-            role="img"
-            aria-label="ArizVed halftone dotted wordmark"
-          >
-            <defs>
-              <pattern
-                id="arizvedHalftoneDots"
-                width="10"
-                height="10"
-                patternUnits="userSpaceOnUse"
-              >
-                <circle cx="3.2" cy="3.2" r="2.1" fill="#8C939E" />
-                <circle cx="8.2" cy="8.2" r="2.1" fill="#636A75" />
-              </pattern>
-              <linearGradient id="arizvedFadeMask" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
-                <stop offset="72%" stopColor="#FFFFFF" stopOpacity="0.88" />
-                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.45" />
-              </linearGradient>
-              <mask id="arizvedWordFade">
-                <rect x="0" y="0" width="1120" height="220" fill="url(#arizvedFadeMask)" />
-              </mask>
-            </defs>
-            <g mask="url(#arizvedWordFade)">
-              <text
-                x="50%"
-                y="182"
-                textAnchor="middle"
-                fill="url(#arizvedHalftoneDots)"
-                fontFamily="'Plus Jakarta Sans', system-ui, sans-serif"
-                fontWeight="800"
-                fontSize="214"
-                letterSpacing="6"
-              >
-                ArizVed
-              </text>
-            </g>
-          </svg>
-        </div>
+        {/* Animated Halftone Dotted Wordmark: ArizVed */}
+        <ArizVedMotionWordmark />
 
         {/* Bottom Hairline Copyright Bar */}
         <div className="pt-5 border-t border-[#1A1E24] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11.5px] text-[#7D8590]">

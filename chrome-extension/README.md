@@ -1,27 +1,31 @@
-# MecoTab — Standalone Chrome Extension (Manifest V3)
+# MecoTab — Standalone Chrome Extension (Manifest V3 • v1.8.0)
 
-Load this entire folder directly into Google Chrome, Edge, or Brave — **no terminal, no Node.js, and no proxy server required**.
+Load this folder directly into Google Chrome, Edge, or Brave to use MecoTab as a **pinned workspace tab** and **Side Panel** alongside any website.
 
-## Install in Chrome (30 Seconds)
+## Install in Chrome
 
-1. Open Chrome and go to **`chrome://extensions`**.
+1. Open **`chrome://extensions`**.
 2. Turn ON **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select this **`chrome-extension`** folder.
-4. **MecoTab automatically opens as a pinned full-view tab** (and reopens pinned on every Chrome startup). Pin the **MecoTab** icon in your toolbar for instant Side Panel, Quick Copy, and 1-Click Autofill access!
+3. Click **Load unpacked** and select this **`chrome-extension/`** folder.
+4. Pin **MecoTab** to your browser toolbar for one-click access to the **Side Panel**, popup launcher, and **Fill Active Website**.
 
-## Browser & Workspace Features Included
+## Highlights (v1.8.0)
 
-- **Live Built-In Multi-Tab Browser (No Proxy Server Needed!)** — Uses Chrome MV3 `declarativeNetRequest` (`rules.json`) so real websites (LinkedIn, Wellfound, GitHub, Google, Internshala, Unstop, Greenhouse, Lever, etc.) open directly inside MecoTab's multi-tab browser with Back, Forward, Reload, Zoom, Desktop/Mobile viewport, Reader Mode, Bookmarks, History, JD Capture, **1-Click Open in Real Chrome Tab**, and live tab thumbnails.
-- **Real In-Frame & Active-Tab Autofill** — `content.js` runs with `all_frames: true` so 1-Click Autofill and signup credential capture work both inside MecoTab's embedded browser AND on any normal Chrome tab (popup + right-click menu).
-- **Pinned Full-View Tab + Chrome Side Panel** — runs the complete workspace side-by-side with any website or pinned as your permanent browser home tab.
-- **All Local-First Tools** — Workspace, Jobs, Smart Paste-Parser (`"Clean & Fill"`), Developer, Social, Gmail, Study PDF, Profile, Power Suite, Kanban, Clipboard Shelf, Command Palette (`Ctrl/Cmd+K`), Quick Capture, Zen Mode, PDF Toolkit, Image Compressor, Markdown Wiki, Whiteboard, Voice Memos, Encrypted Vault, CSV/ICS exports, Analytics, Flashcards, and DSA Tracker.
+- **Side Panel Autofill on Any Website:** Keep the Side Panel open on any site (including embedded iframes) and click **Fill Active Website**.
+- **Persona-Aware Form Modes:** Toggle **Developer**, **Student**, **Professional Job**, or **All Fields** to prioritize the right fields, links, and bio.
+- **Optional AI Smart-Fill Fallback:** When connected to the `server.ts` backend with an AI key configured in `.env`, remaining custom form fields are mapped securely via `/api/ai/autofill-map`.
+- **Full Local-First Workspace:** Multi-tab browser, Command Palette (`Ctrl/Cmd+K`), Analytics & Activity graphs, Job Scout, PDF Study Studio, and local backups.
 
-> **Note:** Only backend-key AI routes (`/api/ai/*`, live Google Search job grounding, and local `node`/`python3` execution in Dev Runner) require the optional `server.ts` backend. All browser, autofill, and local-first features run natively inside Chrome!
+## Rebuild After Source Changes
 
-## Rebuild After Editing Source Code
+From the repository root:
 
-From the project root:
 ```bash
 npm run build:chrome-ext
 ```
-Then click the **reload** icon on **MecoTab** inside `chrome://extensions`.
+
+Then click the **Reload** icon on **MecoTab** inside `chrome://extensions`.
+
+## License
+
+Copyright © 2026 **ArizVed** (`github.durgesh@gmail.com`). All rights reserved. Proprietary — see root `LICENSE` for full terms.

@@ -1201,6 +1201,7 @@ export interface AgentFillPayload {
   overrideFields?: Record<string, string>;
   customColumns?: Array<{ title: string; value: string }>;
   answerVault?: Array<{ questionPattern: string; approvedAnswer: string }>;
+  autofillPersona?: string;
   autoLogin?: boolean;
   includePassword?: boolean;
   submitForm?: boolean;
@@ -1212,9 +1213,28 @@ export interface AgentFillResult {
   tabUrl?: string;
   tabTitle?: string;
   filledCount: number;
+  aiFilledCount?: number;
+  aiProvider?: string;
   filledFields: string[];
   matchedLogin?: string;
   submitted?: boolean;
+  error?: string;
+}
+
+export interface InspectedFormField {
+  id: string;
+  label: string;
+  type?: string;
+  placeholder?: string;
+  options?: string[];
+  frameId?: number;
+}
+
+export interface InspectFieldsResult {
+  ok: boolean;
+  tabUrl?: string;
+  tabTitle?: string;
+  fields: InspectedFormField[];
   error?: string;
 }
 
@@ -1278,10 +1298,222 @@ export function sendAgentFillToChromeTab(payload: AgentFillPayload): Promise<Age
   });
 }
 
+export function inspectActiveChromeTabFields(): Promise<InspectFieldsResult> {
+  return new Promise((resolve) => {
+    try {
+      const chromeApi = (globalThis as { chrome?: ChromeRuntimeGlobal }).chrome;
+      if (!isChromeExtensionRuntime() || typeof chromeApi?.runtime?.sendMessage !== "function") {
+        resolve({ ok: false, fields: [], error: "Not running inside MecoTab Chrome extension." });
+        return;
+      }
+      chromeApi.runtime.sendMessage({ type: "MECOTAB_AGENT_INSPECT_FIELDS" }, (res) => {
+        const err = chromeApi.runtime?.lastError?.message;
+        if (err) {
+          resolve({ ok: false, fields: [], error: err });
+          return;
+        }
+        const r = res as Partial<InspectFieldsResult> | undefined;
+        resolve({
+          ok: Boolean(r?.ok),
+          tabUrl: r?.tabUrl,
+          tabTitle: r?.tabTitle,
+          fields: Array.isArray(r?.fields) ? r.fields : [],
+          error: r?.error,
+        });
+      });
+    } catch (e) {
+      resolve({ ok: false, fields: [], error: String(e) });
+    }
+  });
+}
+
+export function applyFieldMapToChromeTab(mapping: Record<string, string>): Promise<AgentFillResult> {
+  return new Promise((resolve) => {
+    try {
+      const chromeApi = (globalThis as { chrome?: ChromeRuntimeGlobal }).chrome;
+      if (!isChromeExtensionRuntime() || typeof chromeApi?.runtime?.sendMessage !== "function") {
+        resolve({ ok: false, filledCount: 0, filledFields: [], error: "Not running inside MecoTab Chrome extension." });
+        return;
+      }
+      chromeApi.runtime.sendMessage({ type: "MECOTAB_AGENT_APPLY_FIELD_MAP", mapping }, (res) => {
+        const err = chromeApi.runtime?.lastError?.message;
+        if (err) {
+          resolve({ ok: false, filledCount: 0, filledFields: [], error: err });
+          return;
+        }
+        const r = res as Partial<AgentFillResult> | undefined;
+        resolve({
+          ok: Boolean(r?.ok),
+          tabUrl: r?.tabUrl,
+          tabTitle: r?.tabTitle,
+          filledCount: Number(r?.filledCount || 0),
+          filledFields: Array.isArray(r?.filledFields) ? r.filledFields : [],
+          error: r?.error,
+        });
+      });
+    } catch (e) {
+      resolve({ ok: false, filledCount: 0, filledFields: [], error: String(e) });
+    }
+  });
+}
+
+function buildCompactProfileFacts(
+  profile: CandidateProfileEntity,
+  answerVault?: AnswerVaultEntity[],
+  persona?: string
+): string {
+  const githubUrl = profile.githubHandle
+    ? profile.githubHandle.startsWith("http")
+      ? profile.githubHandle
+      : `https://github.com/${profile.githubHandle.replace(/^@/, "")}`
+    : "";
+  const lines = [
+    persona ? `Form Mode: ${persona}` : "",
+    profile.fullName ? `Full Name: ${profile.fullName}` : "",
+    profile.email ? `Email: ${profile.email}` : "",
+    profile.phone ? `Phone: ${profile.phone}` : "",
+    profile.location ? `Location: ${profile.location}` : "",
+    profile.headline ? `Headline / Role: ${profile.headline}` : "",
+    githubUrl ? `GitHub: ${githubUrl}` : "",
+    profile.linkedinUrl ? `LinkedIn: ${profile.linkedinUrl}` : "",
+    profile.portfolioUrl ? `Portfolio / Website: ${profile.portfolioUrl}` : "",
+    profile.skillsCsv ? `Skills: ${profile.skillsCsv}` : "",
+    profile.educationSummary ? `Education: ${profile.educationSummary}` : "",
+    profile.experienceSummary ? `Experience: ${profile.experienceSummary}` : "",
+    profile.summary ? `Summary / Bio: ${profile.summary}` : "",
+  ];
+  for (const col of profile.customColumns || []) {
+    if (col.selectedForFill !== false && col.columnTitle && col.value) {
+      lines.push(`${col.columnTitle}: ${col.value}`);
+    }
+  }
+  for (const item of answerVault || []) {
+    if (item.questionPattern && item.approvedAnswer) {
+      lines.push(`Q: ${item.questionPattern} -> ${item.approvedAnswer}`);
+    }
+  }
+  return lines.filter(Boolean).join("\n");
+}
+
+export async function smartAutofillActiveWebsite(options: {
+  profile: CandidateProfileEntity;
+  answerVault?: AnswerVaultEntity[];
+  platforms?: PlatformEntity[];
+  persona?: string;
+  overrideFields?: Record<string, string>;
+  aiSettings?: { engine?: string; model?: string; baseUrl?: string };
+  allowAiFallback?: boolean;
+  autoLogin?: boolean;
+  includePassword?: boolean;
+  submitForm?: boolean;
+  loginCredentials?: { usernameOrEmail?: string; password?: string };
+}): Promise<AgentFillResult> {
+  const {
+    profile,
+    answerVault = [],
+    platforms = [],
+    persona,
+    overrideFields = {},
+    aiSettings,
+    allowAiFallback = true,
+  } = options;
+
+  // Always keep chrome.storage.local fresh right before filling from Side Panel
+  syncProfileToChromeExtension(profile, answerVault, platforms, persona);
+
+  const customColumns = (profile.customColumns || [])
+    .filter((c) => c.selectedForFill !== false && c.columnTitle && c.value)
+    .map((c) => ({ title: c.columnTitle, value: c.value }));
+
+  const vaultPayload = answerVault
+    .filter((a) => a.questionPattern && a.approvedAnswer)
+    .map((a) => ({
+      questionPattern: a.questionPattern,
+      approvedAnswer: a.approvedAnswer,
+    }));
+
+  const primary = await sendAgentFillToChromeTab({
+    overrideFields,
+    customColumns,
+    answerVault: vaultPayload,
+    autofillPersona: persona,
+    autoLogin: Boolean(options.autoLogin),
+    includePassword: Boolean(options.includePassword),
+    submitForm: Boolean(options.submitForm),
+    loginCredentials: options.loginCredentials,
+  });
+
+  if (!primary.ok && !isChromeExtensionRuntime()) {
+    return primary;
+  }
+
+  let totalFilled = primary.filledCount;
+  const mergedFields = [...primary.filledFields];
+  let aiFilledCount = 0;
+  let aiProvider: string | undefined;
+
+  // AI Smart-Fill fallback for remaining unfilled fields on any website (routes via server proxy)
+  const canCallBackendAi =
+    allowAiFallback &&
+    aiSettings?.engine !== "LOCAL_DETERMINISTIC" &&
+    (!isChromeExtensionRuntime() || hasCustomBackend());
+
+  if (canCallBackendAi && primary.ok) {
+    try {
+      const inspected = await inspectActiveChromeTabFields();
+      if (inspected.ok && inspected.fields.length > 0) {
+        const profileSummary = buildCompactProfileFacts(profile, answerVault, persona);
+        const resp = await fetch(resolveApiUrl("/api/ai/autofill-map"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fields: inspected.fields.slice(0, 35),
+            profileSummary,
+            persona: persona || "ALL",
+            pageUrl: inspected.tabUrl || primary.tabUrl || "",
+            engine: aiSettings?.engine,
+            model: aiSettings?.model,
+            baseUrl: aiSettings?.baseUrl,
+          }),
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as {
+            ok?: boolean;
+            mapping?: Record<string, string>;
+            provider?: string;
+            model?: string;
+          };
+          if (data.ok && data.mapping && Object.keys(data.mapping).length > 0) {
+            const applied = await applyFieldMapToChromeTab(data.mapping);
+            if (applied.ok && applied.filledCount > 0) {
+              aiFilledCount = applied.filledCount;
+              totalFilled += applied.filledCount;
+              mergedFields.push(...applied.filledFields);
+              aiProvider = data.provider || data.model || "AI";
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal: deterministic autofill result still succeeds
+    }
+  }
+
+  return {
+    ...primary,
+    ok: primary.ok || totalFilled > 0,
+    filledCount: totalFilled,
+    aiFilledCount,
+    aiProvider,
+    filledFields: mergedFields.slice(0, 20),
+  };
+}
+
 export function syncProfileToChromeExtension(
   profile: CandidateProfileEntity,
   answerVault?: AnswerVaultEntity[],
-  platforms?: PlatformEntity[]
+  platforms?: PlatformEntity[],
+  autofillPersona?: string
 ): void {
   try {
     const chromeApi = (globalThis as { chrome?: ChromeRuntimeGlobal }).chrome;
@@ -1295,6 +1527,15 @@ export function syncProfileToChromeExtension(
       : "";
 
     const parts = (profile.fullName || "").trim().split(/\s+/).filter(Boolean);
+    const parsedFirst = parts[0] || "";
+    const parsedMiddle = parts.length >= 3 ? parts.slice(1, -1).join(" ") : "";
+    const parsedLast = parts.length >= 2 ? parts[parts.length - 1] : "";
+    const customCols = (profile.customColumns || []).filter(
+      (c) => c.selectedForFill !== false && c.columnTitle && c.value
+    );
+    const findCustom = (rx: RegExp) =>
+      customCols.find((c) => rx.test(c.columnTitle.toLowerCase()))?.value || "";
+
     const savedSignups = (platforms || []).flatMap((p) =>
       (p.savedSignups || []).map((s) => ({
         platformName: p.name,
@@ -1308,8 +1549,9 @@ export function syncProfileToChromeExtension(
     void setFn({
       zaqdesk_autofill_profile: {
         fullName: profile.fullName || "",
-        firstName: parts[0] || "",
-        lastName: parts.slice(1).join(" "),
+        firstName: findCustom(/\bfirst\s*name\b/) || parsedFirst,
+        middleName: findCustom(/\bmiddle\s*name\b/) || parsedMiddle,
+        lastName: findCustom(/\blast\s*name\b|\bsurname\b/) || parsedLast,
         email: profile.email || "",
         phone: profile.phone || "",
         location: profile.location || "",
@@ -1338,6 +1580,7 @@ export function syncProfileToChromeExtension(
             category: a.category || "",
           })),
         savedSignups,
+        autofillPersona: autofillPersona || "ALL",
         updatedAt: Date.now(),
       },
     });

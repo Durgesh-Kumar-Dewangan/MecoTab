@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Settings2,
   Sparkles,
   Trash2,
   Wand2,
@@ -23,8 +24,17 @@ import {
   getActiveRealChromeTab,
   isChromeExtensionRuntime,
   openInChromeTab,
-  sendAgentFillToChromeTab,
+  smartAutofillActiveWebsite,
 } from "../../utils/chromeExtSync";
+import {
+  AutofillPersona,
+  buildPersonaOverrides,
+  getAutofillPersona,
+  getPersonaMeta,
+  setAutofillPersona,
+  subscribeAutofillPersona,
+} from "../../utils/autofillPersona";
+import { AutofillPersonaToggle } from "../workspace/AutofillPersonaToggle";
 
 interface ArizVedAgentWidgetProps {
   open: boolean;
@@ -48,10 +58,44 @@ interface ExtraKeywordRow {
 const QUICK_CHIPS = [
   "Fill this page",
   "Auto-login saved site",
+  "Open Manual Form",
   "Show my saved info",
   "Open Jobs",
-  "Open Profile",
 ];
+
+function parseSaveFactCommands(input: string): Array<{ title: string; value: string }> {
+  const cleaned = input.trim().replace(/^(please\s+)?(save|remember|store|add|update)\s+(my\s+)?/i, "").replace(/^my\s+/i, "");
+  const segments = cleaned
+    .split(/\s*(?:,|;|\band\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const pairs: Array<{ title: string; value: string }> = [];
+  for (const seg of segments) {
+    // Pattern 1: "father name = Rajesh Sharma" or "dob: 2003-05-14" or "mother name is Sunita"
+    let m = seg.match(/^([a-zA-Z][a-zA-Z0-9\s'_-]{1,28}?)\s*(?:=|:|\bis\b)\s*(.+)$/i);
+    if (m) {
+      const k = m[1].trim().replace(/\s+/g, " ");
+      const v = m[2].trim().replace(/^["']|["']$/g, "");
+      if (k && v) {
+        pairs.push({ title: k.replace(/\b\w/g, (c) => c.toUpperCase()), value: v });
+        continue;
+      }
+    }
+    // Pattern 2: "father name Rajesh Sharma" (known keyword prefix)
+    m = seg.match(
+      /^(father(?:'s)?\s*(?:name|phone|mobile|email|occupation)|mother(?:'s)?\s*(?:name|phone|mobile|email|occupation)|guardian\s*name|spouse\s*name|middle\s*name|first\s*name|last\s*name|surname|full\s*name|dob|date\s*of\s*birth|gender|nationality|category|cgpa|gpa|percentage|roll\s*no|usn|branch|degree|college|university|graduation\s*year|expected\s*ctc|current\s*ctc|notice\s*period|pincode|pin\s*code|zip|city|state|country|address|permanent\s*address|phone|mobile|email|whatsapp)\s+(.+)$/i
+    );
+    if (m) {
+      const k = m[1].trim().replace(/\s+/g, " ");
+      const v = m[2].trim().replace(/^["']|["']$/g, "");
+      if (k && v) {
+        pairs.push({ title: k.replace(/\b\w/g, (c) => c.toUpperCase()), value: v });
+      }
+    }
+  }
+  return pairs;
+}
 
 function parseInlineKeyValues(input: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -98,6 +142,7 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
     profile,
     answerVault,
     platforms,
+    settings,
     browserTabs,
     activeTabId,
     setCurrentHub,
@@ -119,6 +164,11 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
     title: "",
   });
   const [lastReceipt, setLastReceipt] = useState<string>("");
+  const [persona, setPersona] = useState<AutofillPersona>(() => getAutofillPersona());
+
+  useEffect(() => {
+    return subscribeAutofillPersona((next) => setPersona(next));
+  }, []);
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
@@ -132,6 +182,9 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
 
   // Manual Form state (initialized from saved profile)
   const [formFullName, setFormFullName] = useState(profile.fullName || "");
+  const [formMiddleName, setFormMiddleName] = useState("");
+  const [formFatherName, setFormFatherName] = useState("");
+  const [formMotherName, setFormMotherName] = useState("");
   const [formEmail, setFormEmail] = useState(profile.email || "");
   const [formPhone, setFormPhone] = useState(profile.phone || "");
   const [formLocation, setFormLocation] = useState(profile.location || "");
@@ -185,6 +238,12 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
     void refreshTargetTab();
     // Keep manual form synced with latest saved profile when opened
     setFormFullName(profile.fullName || "");
+    const findSavedCol = (rx: RegExp) =>
+      (profile.customColumns || []).find((c) => rx.test(c.columnTitle.toLowerCase()))?.value || "";
+    const parts = (profile.fullName || "").trim().split(/\s+/).filter(Boolean);
+    setFormMiddleName(findSavedCol(/\bmiddle\s*name\b/) || (parts.length >= 3 ? parts.slice(1, -1).join(" ") : ""));
+    setFormFatherName(findSavedCol(/\bfather/));
+    setFormMotherName(findSavedCol(/\bmother/));
     setFormEmail(profile.email || "");
     setFormPhone(profile.phone || "");
     setFormLocation(profile.location || "");
@@ -303,6 +362,11 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
         educationSummary: overrideFields.education || profile.educationSummary || "",
         experienceSummary: overrideFields.experience || profile.experienceSummary || "",
         summary: overrideFields.summary || profile.summary || "",
+        autofillPersona: persona,
+      };
+      const mergedOverrides = {
+        ...buildPersonaOverrides(persona, profile),
+        ...overrideFields,
       };
 
       const iframeCount = broadcastToEmbeddedIframes({
@@ -311,7 +375,7 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
         columns: cols,
         answerVault: vaultPayload,
         savedSignups: savedLoginsList,
-        overrideFields,
+        overrideFields: mergedOverrides,
         loginCredentials: options.loginCredentials,
         includePassword: Boolean(options.includePassword),
         submitForm: Boolean(options.submitForm),
@@ -319,10 +383,36 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
 
       let chromeRes: AgentFillResult | null = null;
       if (isExt) {
-        chromeRes = await sendAgentFillToChromeTab({
-          overrideFields,
-          customColumns: cols,
-          answerVault: vaultPayload,
+        const mergedCols = [
+          ...(profile.customColumns || []),
+          ...cols
+            .filter(
+              (c) =>
+                !(profile.customColumns || []).some(
+                  (pc) => pc.columnTitle.toLowerCase() === c.title.toLowerCase()
+                )
+            )
+            .map((c, idx) => ({
+              id: `extra_${idx}`,
+              columnTitle: c.title,
+              value: c.value,
+              category: "Manual",
+              selectedForFill: true,
+              createdAt: Date.now(),
+            })),
+        ];
+        chromeRes = await smartAutofillActiveWebsite({
+          profile: { ...profile, customColumns: mergedCols },
+          answerVault,
+          platforms,
+          persona,
+          overrideFields: mergedOverrides,
+          aiSettings: {
+            engine: settings.aiEngine,
+            model: settings.aiModel,
+            baseUrl: settings.aiCustomBaseUrl,
+          },
+          allowAiFallback: !options.autoLogin,
           autoLogin: Boolean(options.autoLogin),
           includePassword: Boolean(options.includePassword),
           submitForm: Boolean(options.submitForm),
@@ -334,9 +424,15 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
       if (chromeRes && chromeRes.ok && chromeRes.filledCount > 0) {
         const host = cleanHostname(chromeRes.tabUrl || "") || "active tab";
         const previewFields = chromeRes.filledFields.slice(0, 8).join(", ");
+        const aiNote =
+          chromeRes.aiFilledCount && chromeRes.aiFilledCount > 0
+            ? ` (+${chromeRes.aiFilledCount} AI-mapped${
+                chromeRes.aiProvider ? ` via ${chromeRes.aiProvider}` : ""
+              })`
+            : "";
         const msg = `Filled ${chromeRes.filledCount} field${
           chromeRes.filledCount === 1 ? "" : "s"
-        } on ${host}${previewFields ? ` (${previewFields})` : ""}${
+        } on ${host}${aiNote}${previewFields ? ` (${previewFields})` : ""}${
           chromeRes.matchedLogin ? ` • Matched login: ${chromeRes.matchedLogin}` : ""
         }${chromeRes.submitted ? " • Submit triggered." : "."}`;
         setLastReceipt(msg);
@@ -361,7 +457,7 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
       setLastReceipt(fallbackMsg);
       return fallbackMsg;
     },
-    [answerVault, isExt, notifyStatus, profile, refreshTargetTab, savedLoginsList]
+    [answerVault, isExt, notifyStatus, persona, platforms, profile, refreshTargetTab, savedLoginsList, settings.aiCustomBaseUrl, settings.aiEngine, settings.aiModel]
   );
 
   const handleChatSend = async (rawText?: string) => {
@@ -379,6 +475,35 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
         setTab("FORM");
         appendMsg("agent", "Opened the Manual Form tab. Edit any field or add custom keyword rows, then click Fill Website Now.", "Form Ready");
         return;
+      }
+
+      // 1b. Save / Remember personal or family info straight into Profile Custom Columns
+      if (/^(please\s+)?(save|remember|store|update)\b|^my\s+[a-z][a-z\s']+\s+(?:is|=|:)\s+/i.test(text)) {
+        const savedPairs = parseSaveFactCommands(text);
+        if (savedPairs.length > 0) {
+          savedPairs.forEach((p) => {
+            addCustomColumn(p.title, p.value, "Agent Saved");
+          });
+          // Sync updated standard profile fields immediately if saved via chat
+          const lowerMap = Object.fromEntries(savedPairs.map((p) => [p.title.toLowerCase(), p.value]));
+          if (lowerMap["full name"] || lowerMap.email || lowerMap.phone || lowerMap.city) {
+            saveCandidateProfile({
+              ...profile,
+              fullName: lowerMap["full name"] || profile.fullName,
+              email: lowerMap.email || profile.email,
+              phone: lowerMap.phone || lowerMap.mobile || profile.phone,
+              location: lowerMap.city || profile.location,
+            });
+          }
+          const receipt = savedPairs.map((p) => `• ${p.title}: ${p.value}`).join("\n");
+          appendMsg(
+            "agent",
+            `Saved to your profile & synced to MecoTab autofill:\n${receipt}\n\nSay "fill this page" anytime to use it!`,
+            "Saved"
+          );
+          notifyStatus(`Saved ${savedPairs.length} field${savedPairs.length === 1 ? "" : "s"} to profile.`);
+          return;
+        }
       }
 
       // 2. Inline key=value fill command
@@ -531,6 +656,9 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
   const buildOverrideMapFromForm = () => {
     const overrides: Record<string, string> = {};
     if (formFullName.trim()) overrides["full name"] = formFullName.trim();
+    if (formMiddleName.trim()) overrides["middle name"] = formMiddleName.trim();
+    if (formFatherName.trim()) overrides["father name"] = formFatherName.trim();
+    if (formMotherName.trim()) overrides["mother name"] = formMotherName.trim();
     if (formEmail.trim()) overrides.email = formEmail.trim();
     if (formPhone.trim()) overrides.phone = formPhone.trim();
     if (formLocation.trim()) overrides.location = formLocation.trim();
@@ -572,15 +700,28 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
           .replace(/^https?:\/\/(www\.)?github\.com\//i, "")
           .replace(/\/.*$/, "");
 
-        const mergedCustomColumns = extraRows
-          .filter((r) => r.keyword.trim() && r.value.trim())
-          .map((r) => ({
-            id: r.id || `col_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            columnTitle: r.keyword.trim(),
-            value: r.value.trim(),
-            category: "Agent Form",
-            selectedForFill: true,
-          }));
+        const upsertRow = (list: typeof extraRows, title: string, value: string) => {
+          const cleanVal = value.trim();
+          if (!cleanVal) return list;
+          const idx = list.findIndex((r) => r.keyword.trim().toLowerCase() === title.toLowerCase());
+          if (idx >= 0) {
+            return list.map((r, i) => (i === idx ? { ...r, value: cleanVal } : r));
+          }
+          return [...list, { id: `col_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, keyword: title, value: cleanVal }];
+        };
+
+        let mergedRows = extraRows.filter((r) => r.keyword.trim() && r.value.trim());
+        mergedRows = upsertRow(mergedRows, "Middle Name", formMiddleName);
+        mergedRows = upsertRow(mergedRows, "Father Name", formFatherName);
+        mergedRows = upsertRow(mergedRows, "Mother Name", formMotherName);
+
+        const mergedCustomColumns = mergedRows.map((r) => ({
+          id: r.id || `col_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          columnTitle: r.keyword.trim(),
+          value: r.value.trim(),
+          category: "Agent Form",
+          selectedForFill: true,
+        }));
 
         saveCandidateProfile({
           ...profile,
@@ -686,6 +827,14 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowSetupScreen(true)}
+                title="AI Provider Settings & Test Connection"
+                className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-[#98A0AA] hover:text-[#C6F432] cursor-pointer"
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+              </button>
               {isExt && (
                 <button
                   type="button"
@@ -733,6 +882,19 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
               <ClipboardList className="w-3.5 h-3.5" />
               Manual Form
             </button>
+          </div>
+
+          {/* Compact Form Mode Toggle (Dev / Student / Job / All) */}
+          <div className="px-2.5 py-1.5 bg-[#FAFBFD] dark:bg-[#111419] border-b border-[#E0E3E6] dark:border-[#242A32] shrink-0">
+            <AutofillPersonaToggle
+              compact
+              value={persona}
+              onChange={(next) => {
+                setPersona(next);
+                setAutofillPersona(next);
+                notifyStatus(`Autofill mode: ${getPersonaMeta(next).label}`);
+              }}
+            />
           </div>
 
           {/* Last Receipt Banner */}
@@ -829,7 +991,34 @@ export const ArizVedAgentWidget: React.FC<ArizVedAgentWidgetProps> = ({
                     <input
                       value={formFullName}
                       onChange={(e) => setFormFullName(e.target.value)}
-                      placeholder="Your full name"
+                      placeholder="Your full name (e.g. Durgesh Kumar Verma)"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#F4F6F7] dark:bg-[#1A1E24] border border-[#E0E3E6] dark:border-[#2B313A] focus:outline-none focus:border-[#C6F432]"
+                    />
+                  </label>
+                  <label className="col-span-2 space-y-1">
+                    <span className="font-semibold text-[#4B525A] dark:text-[#C5CCD6]">Middle Name</span>
+                    <input
+                      value={formMiddleName}
+                      onChange={(e) => setFormMiddleName(e.target.value)}
+                      placeholder="Optional (auto-detected from Full Name)"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#F4F6F7] dark:bg-[#1A1E24] border border-[#E0E3E6] dark:border-[#2B313A] focus:outline-none focus:border-[#C6F432]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-semibold text-[#4B525A] dark:text-[#C5CCD6]">Father&apos;s Name</span>
+                    <input
+                      value={formFatherName}
+                      onChange={(e) => setFormFatherName(e.target.value)}
+                      placeholder="Father's full name"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#F4F6F7] dark:bg-[#1A1E24] border border-[#E0E3E6] dark:border-[#2B313A] focus:outline-none focus:border-[#C6F432]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-semibold text-[#4B525A] dark:text-[#C5CCD6]">Mother&apos;s Name</span>
+                    <input
+                      value={formMotherName}
+                      onChange={(e) => setFormMotherName(e.target.value)}
+                      placeholder="Mother's full name"
                       className="w-full h-8 px-2.5 rounded-lg bg-[#F4F6F7] dark:bg-[#1A1E24] border border-[#E0E3E6] dark:border-[#2B313A] focus:outline-none focus:border-[#C6F432]"
                     />
                   </label>

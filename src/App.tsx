@@ -12,11 +12,12 @@ import {
   KeyRound,
   Layers,
   Mail,
+  Moon,
   Search,
   Share2,
   SlidersHorizontal,
-  Sparkles,
   StickyNote,
+  Sun,
   User,
   Wind,
   X,
@@ -42,7 +43,6 @@ import { PdfLibraryView } from "./components/pdf/PdfLibraryView";
 import { PdfReaderScreen } from "./components/pdf/PdfReaderScreen";
 import { ProfileHub } from "./components/profile/ProfileHub";
 import { InAppBrowserOverlay } from "./components/browser/InAppBrowserOverlay";
-import { FloatingExtensionDock } from "./components/browser/FloatingExtensionDock";
 import { SetupVaultModal } from "./components/setup/SetupVaultModal";
 import { OfflineStatusBanner } from "./components/setup/PWAStatusWidgets";
 import { AnalysisModal } from "./components/analysis/AnalysisModal";
@@ -54,6 +54,17 @@ import { ArizVedAgentWidget } from "./components/agent/ArizVedAgentWidget";
 import { ArizVedFooter } from "./components/layout/ArizVedFooter";
 import { syncProfileToChromeExtension } from "./utils/chromeExtSync";
 import { applyDynamicCanonicalUrl } from "./utils/seo";
+import {
+  getWallpaperPrefs,
+  subscribeWallpaper,
+  WALLPAPER_PRESETS,
+  WallpaperPrefs,
+} from "./utils/wallpaperTheme";
+import {
+  AutofillPersona,
+  getAutofillPersona,
+  subscribeAutofillPersona,
+} from "./utils/autofillPersona";
 
 const HUB_ITEMS: Array<{
   hub: PrimaryHub;
@@ -94,7 +105,6 @@ const NexusShellContent: React.FC = () => {
     isZenMode,
     setIsZenMode,
     setThemeMode,
-    setExtensionDockVisible,
     openLatexResumeBuilder,
     createTimeMachineCheckpoint,
     toasts,
@@ -105,14 +115,24 @@ const NexusShellContent: React.FC = () => {
   } = useNexus();
 
   const [agentOpen, setAgentOpen] = React.useState(false);
+  const [wallpaper, setWallpaper] = React.useState<WallpaperPrefs>(() => getWallpaperPrefs());
+  const [autofillPersona, setPersonaState] = React.useState<AutofillPersona>(() =>
+    getAutofillPersona()
+  );
 
   React.useEffect(() => {
     applyDynamicCanonicalUrl();
+    const unsubWall = subscribeWallpaper(() => setWallpaper(getWallpaperPrefs()));
+    const unsubPersona = subscribeAutofillPersona((next) => setPersonaState(next));
+    return () => {
+      unsubWall();
+      unsubPersona();
+    };
   }, []);
 
   React.useEffect(() => {
-    syncProfileToChromeExtension(profile, answerVault, platforms);
-  }, [profile, answerVault, platforms]);
+    syncProfileToChromeExtension(profile, answerVault, platforms, autofillPersona);
+  }, [profile, answerVault, platforms, autofillPersona]);
 
   const unreadAlerts = gmailThreads.filter((t) => t.isUnread).length;
   const activePdfDoc =
@@ -150,7 +170,7 @@ const NexusShellContent: React.FC = () => {
         ],
         [
           "toggleExtensionDock",
-          () => setExtensionDockVisible(settings.extensionDockVisible === false),
+          () => setAgentOpen((prev) => !prev),
         ],
         ["openLatexBuilder", () => openLatexResumeBuilder()],
         ["saveCheckpoint", () => void createTimeMachineCheckpoint("Shortcut Checkpoint", "MANUAL")],
@@ -186,12 +206,8 @@ const NexusShellContent: React.FC = () => {
     isQuickCaptureOpen,
     openLatexResumeBuilder,
     setCurrentHub,
-    setExtensionDockVisible,
-    setIsCommandPaletteOpen,
-    setIsQuickCaptureOpen,
     setShowSetupScreen,
     setThemeMode,
-    settings.extensionDockVisible,
     settings.keyboardShortcutsEnabled,
     settings.themeMode,
     showSetupScreen,
@@ -205,10 +221,67 @@ const NexusShellContent: React.FC = () => {
     nowTs - (settings.backupPromptDismissedAt ?? 0) < 86_400_000;
   const showWeeklyBackupPrompt = msSinceExport > 7 * 86_400_000 && !snoozedRecently;
 
+  const activePreset =
+    wallpaper.mode === "preset"
+      ? WALLPAPER_PRESETS.find((p) => p.id === wallpaper.presetId) || WALLPAPER_PRESETS[0]
+      : null;
+  const hasWallpaper =
+    (wallpaper.mode === "preset" && Boolean(activePreset)) ||
+    (wallpaper.mode === "image" && Boolean(wallpaper.imageUrl));
+
   return (
-    <div className="min-h-screen bg-[#ECEEEF] dark:bg-[#0E1012] text-[#111315] dark:text-[#F3F5F7] flex">
+    <div
+      className={`relative min-h-screen text-[#111315] dark:text-[#F3F5F7] flex ${
+        hasWallpaper ? "bg-[#0B0D0F]" : "bg-[#ECEEEF] dark:bg-[#0E1012]"
+      }`}
+    >
+      {/* Fixed Workspace Background Wallpaper Layer */}
+      {hasWallpaper && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-0 pointer-events-none overflow-hidden no-print"
+        >
+          <div
+            style={{
+              backgroundColor:
+                wallpaper.mode === "preset" ? activePreset?.bgColor || "#090C10" : "#090C10",
+              backgroundImage:
+                wallpaper.mode === "image"
+                  ? `url("${wallpaper.imageUrl}")`
+                  : activePreset?.cssBackground,
+              backgroundSize:
+                wallpaper.mode === "preset" && wallpaper.presetId === "cyber-grid"
+                  ? "36px 36px, 36px 36px, 100% 100%"
+                  : wallpaper.fit === "repeat"
+                  ? "auto"
+                  : wallpaper.fit,
+              backgroundPosition: "center",
+              backgroundRepeat:
+                wallpaper.mode === "preset" && wallpaper.presetId === "cyber-grid"
+                  ? "repeat, repeat, no-repeat"
+                  : wallpaper.fit === "repeat"
+                  ? "repeat"
+                  : "no-repeat",
+              filter: wallpaper.blurPx > 0 ? `blur(${wallpaper.blurPx}px)` : undefined,
+              transform: wallpaper.blurPx > 0 ? "scale(1.06)" : undefined,
+            }}
+            className="absolute inset-0"
+          />
+          <div
+            style={{ backgroundColor: `rgba(8, 10, 12, ${wallpaper.dimOpacity})` }}
+            className="absolute inset-0"
+          />
+        </div>
+      )}
+
       {/* Desktop Left Circular Mini-Rail */}
-      <aside className="hidden md:flex flex-col items-center justify-between w-[72px] shrink-0 py-4 border-r border-[#E0E3E6] dark:border-[#2B313A] bg-[#F6F7F7] dark:bg-[#16191D] no-print">
+      <aside
+        className={`relative z-10 hidden md:flex flex-col items-center justify-between w-[72px] shrink-0 py-4 border-r border-[#E0E3E6] dark:border-[#2B313A] no-print ${
+          hasWallpaper
+            ? "bg-[#F6F7F7]/78 dark:bg-[#16191D]/72 backdrop-blur-xl"
+            : "bg-[#F6F7F7] dark:bg-[#16191D]"
+        }`}
+      >
         <div className="flex flex-col items-center gap-3">
           <OrvionBrandMark onClick={() => setCurrentHub(PrimaryHub.WORKSPACE)} />
           <div className="h-px w-8 bg-[#E0E3E6] dark:bg-[#2B313A] my-1" />
@@ -243,9 +316,15 @@ const NexusShellContent: React.FC = () => {
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         {/* Top App Bar matching attached screenshots */}
-        <header className="sticky top-0 z-30 bg-[#ECEEEF]/95 dark:bg-[#0E1012]/95 backdrop-blur-md px-2.5 sm:px-6 py-2 sm:py-2.5 space-y-2 no-print">
+        <header
+          className={`sticky top-0 z-30 backdrop-blur-md px-2.5 sm:px-6 py-2 sm:py-2.5 space-y-2 no-print ${
+            hasWallpaper
+              ? "bg-[#ECEEEF]/65 dark:bg-[#0E1012]/55"
+              : "bg-[#ECEEEF]/95 dark:bg-[#0E1012]/95"
+          }`}
+        >
           <div className="flex items-center justify-between gap-1.5 sm:gap-2">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <div className="md:hidden shrink-0">
@@ -359,7 +438,7 @@ const NexusShellContent: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowAnalysisModal(true)}
-                title="Hidden Productivity & Usage Analysis"
+                title="Activity History & Visual Work Analytics"
                 className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-opacity opacity-75 hover:opacity-100 ${
                   showAnalysisModal
                     ? "bg-[#C6F432] text-[#111315] border-transparent opacity-100"
@@ -369,22 +448,39 @@ const NexusShellContent: React.FC = () => {
                 <Activity className="w-4 h-4" />
               </button>
 
-              {/* AI Engine Quick Setup (hidden on extra-small phones to keep header uncrowded; Settings gear opens same modal) */}
+              {/* Quick Light / Dark Mode Toggle Icon */}
               <button
                 type="button"
-                onClick={() => setShowSetupScreen(true)}
-                title="AI Engine & Backup"
-                className="hidden sm:flex w-10 h-10 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] items-center justify-center cursor-pointer"
+                onClick={() => {
+                  const isCurrentlyDark =
+                    settings.themeMode === AppThemeMode.DARK ||
+                    (settings.themeMode === AppThemeMode.SYSTEM &&
+                      typeof window !== "undefined" &&
+                      window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+                  setThemeMode(isCurrentlyDark ? AppThemeMode.LIGHT : AppThemeMode.DARK);
+                }}
+                title={
+                  settings.themeMode === AppThemeMode.LIGHT
+                    ? "Switch to Dark Mode"
+                    : "Switch to Light Mode"
+                }
+                aria-label="Toggle light and dark theme"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] hover:border-[#C6F432]/70 flex items-center justify-center cursor-pointer transition-colors"
               >
-                <Sparkles className="w-4 h-4" />
+                {settings.themeMode === AppThemeMode.LIGHT ? (
+                  <Moon className="w-4 h-4 text-[#111315]" />
+                ) : (
+                  <Sun className="w-4 h-4 text-[#C6F432]" />
+                )}
               </button>
 
               {/* Setup & Settings */}
               <button
                 type="button"
                 onClick={() => setShowSetupScreen(true)}
-                title="Setup & Security"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center cursor-pointer"
+                title="Settings, Theme, Local Sync & Backup"
+                aria-label="Open Settings"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] hover:border-[#C6F432]/70 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <SlidersHorizontal className="w-4 h-4" />
               </button>
@@ -441,7 +537,11 @@ const NexusShellContent: React.FC = () => {
         </header>
 
         {/* Active Screen */}
-        <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 pb-24 md:pb-8">
+        <main
+          className={`flex-1 w-full mx-auto px-3 sm:px-6 pb-24 md:pb-8 ${
+            currentHub === PrimaryHub.WORKSPACE ? "max-w-[1680px]" : "max-w-6xl"
+          }`}
+        >
           {currentHub === PrimaryHub.WORKSPACE && <MultiPaneHub />}
           {currentHub === PrimaryHub.JOB_SCOUT && <JobScoutHub />}
           {currentHub === PrimaryHub.CODOLIO && <CodolioHub />}
@@ -503,7 +603,6 @@ const NexusShellContent: React.FC = () => {
 
       {/* Overlays & Modals */}
       <InAppBrowserOverlay />
-      <FloatingExtensionDock />
       {showSetupScreen && <SetupVaultModal onClose={() => setShowSetupScreen(false)} />}
       <LatexResumeBuilderModal />
       <CommandPaletteModal />

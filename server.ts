@@ -634,6 +634,92 @@ async function startServer() {
     }
   });
 
+  // AI Smart-Fill Field Mapper: maps remaining unfilled website fields to saved profile facts
+  app.post("/api/ai/autofill-map", async (req, res) => {
+    const { fields, profileSummary, persona, pageUrl, engine, model, baseUrl } = (req.body || {}) as {
+      fields?: Array<{
+        id: string;
+        label: string;
+        type?: string;
+        placeholder?: string;
+        options?: string[];
+      }>;
+      profileSummary?: string;
+      persona?: string;
+      pageUrl?: string;
+      engine?: string;
+      model?: string;
+      baseUrl?: string;
+    };
+
+    if (!Array.isArray(fields) || fields.length === 0) {
+      res.json({ ok: true, mapping: {}, provider: "none" });
+      return;
+    }
+    if (!profileSummary || typeof profileSummary !== "string" || !profileSummary.trim()) {
+      res.status(400).json({ error: "Missing profileSummary." });
+      return;
+    }
+
+    const trimmedFields = fields.slice(0, 35).map((f) => ({
+      id: String(f.id || ""),
+      label: String(f.label || "").slice(0, 140),
+      type: String(f.type || "text").slice(0, 30),
+      placeholder: String(f.placeholder || "").slice(0, 100),
+      ...(Array.isArray(f.options) && f.options.length > 0
+        ? { options: f.options.slice(0, 25).map((o) => String(o).slice(0, 60)) }
+        : {}),
+    }));
+
+    const userPrompt = [
+      `Active Form Mode: ${persona || "ALL"}`,
+      pageUrl ? `Website URL: ${String(pageUrl).slice(0, 200)}` : "",
+      `Saved User Facts:\n${profileSummary.trim().slice(0, 5000)}`,
+      `Unfilled Form Fields (JSON):\n${JSON.stringify(trimmedFields, null, 2)}`,
+      `Return ONLY a valid JSON object mapping field "id" strings to the exact string value to fill. Omit any field you are not confident about or for which no fact exists. Never invent credentials, passwords, or ID numbers. For select fields, pick the closest exact option from "options".`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    try {
+      const result = await runMultiProviderCompletion({
+        engine,
+        model,
+        baseUrl,
+        systemInstruction:
+          "You are a precise form-autofill assistant. Output ONLY a raw JSON object mapping field ids to grounded string values from Saved User Facts. No markdown fences, no commentary.",
+        userPrompt,
+      });
+      const rawText = String(result.text || "").trim();
+      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      let mapping: Record<string, string> = {};
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+        const validIds = new Set(trimmedFields.map((f) => f.id));
+        for (const [k, v] of Object.entries(parsed)) {
+          if (validIds.has(k) && (typeof v === "string" || typeof v === "number")) {
+            const clean = String(v).trim();
+            if (clean && clean.length <= 1200) mapping[k] = clean;
+          }
+        }
+      }
+      res.json({
+        ok: true,
+        mapping,
+        provider: result.providerLabel,
+        model: result.model,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "AI autofill mapping failed";
+      const isMissingKey = message.includes("is not configured");
+      res.status(isMissingKey ? 503 : 502).json({
+        ok: false,
+        error: message,
+        mapping: {},
+      });
+    }
+  });
+
   // Unified multi-provider connection verification route
   app.post("/api/ai/test", async (req, res) => {
     const { engine, model, baseUrl } = (req.body || {}) as {

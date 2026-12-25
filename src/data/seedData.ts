@@ -337,7 +337,7 @@ export function createSeedSettings(): CredentialsAndSettingsState {
     lastBackupExportedAt: Date.now() - 8 * 86_400_000,
     backupPromptDismissedAt: 0,
     backupAutoDownloadEnabled: false,
-    extensionDockVisible: true,
+    extensionDockVisible: false,
     extensionDockMinimized: true,
   };
 }

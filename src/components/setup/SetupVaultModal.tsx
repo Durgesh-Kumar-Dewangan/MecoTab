@@ -16,14 +16,17 @@ import {
   Globe,
   HardDrive,
   History,
+  Image as ImageIcon,
   Keyboard,
   KeyRound,
   Lock,
-  Puzzle,
+  Monitor,
+  Moon,
   QrCode,
   Radio,
   RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
@@ -41,21 +44,25 @@ import {
   isChromeExtensionRuntime,
   isSidePanelLikeView,
   launchExtensionGmailOAuth,
-  openExtensionAppWindow,
   openExtensionFullTab,
   resolveApiUrl,
   setBackendBaseUrl,
 } from "../../utils/chromeExtSync";
+import {
+  compressImageFileToDataUrl,
+  DEFAULT_WALLPAPER_PREFS,
+  getWallpaperPrefs,
+  saveWallpaperPrefs,
+  WALLPAPER_PRESETS,
+  WallpaperFitMode,
+  WallpaperPrefs,
+} from "../../utils/wallpaperTheme";
 import {
   acceptWebRtcSyncOffer,
   createWebRtcSyncSender,
   isFileSystemAccessSupported,
   WebRtcSenderSession,
 } from "../../utils/localSystemTools";
-import {
-  buildBookmarkletHref,
-  ExtensionBrowserTarget,
-} from "../../utils/browserExtensionBuilder";
 import { PWAInstallButton } from "./PWAStatusWidgets";
 import { QrQuickTransferModal } from "./QrQuickTransferModal";
 import { KeyboardShortcutsTab } from "./KeyboardShortcutsTab";
@@ -70,7 +77,6 @@ import {
 type SettingsTab =
   | "AI_THEME"
   | "LOCAL_SYSTEM"
-  | "BROWSER_EXTENSION"
   | "BACKUP_GMAIL"
   | "SHORTCUTS";
 
@@ -122,10 +128,6 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
     simulateOverdueBackupPrompt,
     resetPlatformLocalData,
     lastAutoSavedAt,
-    setExtensionDockVisible,
-    setExtensionDockMinimized,
-    getExtensionSyncBundle,
-    downloadBrowserExtensionPack,
     folderSyncName,
     folderAutoSyncEnabled,
     lastFolderSyncAt,
@@ -181,27 +183,22 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   const [checkpointLabel, setCheckpointLabel] = useState("");
   const [isSavingCheckpoint, setIsSavingCheckpoint] = useState(false);
 
-  // Browser Extension Tab State
-  const [selectedBrowserTarget, setSelectedBrowserTarget] =
-    useState<ExtensionBrowserTarget>("CHROME_EDGE");
-  const [copiedBookmarklet, setCopiedBookmarklet] = useState(false);
-  const [copiedSyncJson, setCopiedSyncJson] = useState(false);
-
-  const extensionBundle = useMemo(
-    () => getExtensionSyncBundle(),
-    [getExtensionSyncBundle]
-  );
-  const bookmarkletHref = useMemo(
-    () => buildBookmarkletHref(extensionBundle),
-    [extensionBundle]
-  );
-
   useEffect(() => {
     void refreshLocalQuota();
     return () => {
       senderSessionRef.current?.close();
     };
   }, [refreshLocalQuota]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !qrModalState.open) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose, qrModalState.open]);
 
   const handleOneAreaRestore = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
@@ -223,6 +220,18 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   const [gmailEmail, setGmailEmail] = useState(settings.gmailConnectedEmail);
   const [gmailAccessToken, setGmailAccessToken] = useState(settings.gmailAccessToken);
   const [backendUrlInput, setBackendUrlInput] = useState(() => getBackendBaseUrl());
+  const [wallpaper, setWallpaper] = useState<WallpaperPrefs>(() => getWallpaperPrefs());
+  const [wallpaperUrlInput, setWallpaperUrlInput] = useState(() =>
+    getWallpaperPrefs().imageUrl.startsWith("http") ? getWallpaperPrefs().imageUrl : ""
+  );
+  const [wallpaperError, setWallpaperError] = useState("");
+  const updateWallpaper = (patch: Partial<WallpaperPrefs>) => {
+    setWallpaper((prev) => {
+      const next = { ...prev, ...patch };
+      saveWallpaperPrefs(next);
+      return next;
+    });
+  };
   const [backendProbeKey, setBackendProbeKey] = useState(0);
 
   const [tierFilter, setTierFilter] = useState<"ALL" | AiBillingTier>("ALL");
@@ -309,80 +318,315 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="w-full max-w-2xl max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto rounded-[20px] sm:rounded-[24px] bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] p-3.5 sm:p-5 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-[18px] sm:text-[19px] font-semibold text-[#111315] dark:text-[#F3F5F7]">
-              Settings, Local Sync & Browser Extension
-            </h2>
-            <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-              AI providers, local-device storage sync, floating browser extensions & backups
-            </p>
+    <div
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-3xl max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-[24px] bg-[#F4F5F7] dark:bg-[#0D1014] border border-[#DFE2E7] dark:border-[#232830] shadow-2xl overflow-hidden">
+        {/* Clean Fixed Header & Segmented Tabs */}
+        <div className="shrink-0 px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 border-b border-[#E3E6EA] dark:border-[#1E232B] bg-white/80 dark:bg-[#0D1014] space-y-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-[#C6F432] text-[#111315] flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-[18px] sm:text-[19px] font-bold tracking-tight text-[#111315] dark:text-[#F3F5F7] truncate">
+                  Settings
+                </h2>
+                <p className="text-[12px] text-[#6C737C] dark:text-[#8A929D] truncate">
+                  Appearance, AI models, local sync, extensions &amp; backups
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close settings"
+              className="w-9 h-9 rounded-xl bg-[#ECEEF1] dark:bg-[#191D24] border border-[#E0E3E6] dark:border-[#2A303A] hover:bg-[#E2E5E9] dark:hover:bg-[#222832] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close setup"
-            className="w-8 h-8 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          {/* Segmented Tab Bar — all 5 fit cleanly without clipping */}
+          <div className="overflow-x-auto no-scrollbar">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EAECEF] dark:bg-[#15191F] border border-[#E0E3E6] dark:border-[#232933] min-w-full sm:min-w-0">
+              {(
+                [
+                  { id: "AI_THEME", label: "Appearance & AI", icon: <Sparkles className="w-3.5 h-3.5" /> },
+                  { id: "LOCAL_SYSTEM", label: "Local Sync", icon: <HardDrive className="w-3.5 h-3.5" /> },
+                  { id: "BACKUP_GMAIL", label: "Backup & Mail", icon: <Archive className="w-3.5 h-3.5" /> },
+                  { id: "SHORTCUTS", label: "Shortcuts", icon: <Keyboard className="w-3.5 h-3.5" /> },
+                ] as Array<{ id: SettingsTab; label: string; icon: React.ReactNode }>
+              ).map((tab) => {
+                const active = activeSettingsTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveSettingsTab(tab.id)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                      active
+                        ? "bg-white dark:bg-[#232933] text-[#111315] dark:text-white shadow-sm"
+                        : "text-[#6C737C] dark:text-[#8A929D] hover:text-[#111315] dark:hover:text-[#E6E9ED]"
+                    }`}
+                  >
+                    <span className={active ? "text-[#5D7E00] dark:text-[#C6F432]" : ""}>
+                      {tab.icon}
+                    </span>
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        {/* Settings Category Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 border-b border-[#E0E3E6] dark:border-[#2B313A]">
-          {(
-            [
-              { id: "AI_THEME", label: "AI & Theme", icon: <Sparkles className="w-3.5 h-3.5" /> },
-              { id: "LOCAL_SYSTEM", label: "Local System Sync", icon: <HardDrive className="w-3.5 h-3.5" /> },
-              { id: "BROWSER_EXTENSION", label: "Browser Extension", icon: <Puzzle className="w-3.5 h-3.5" /> },
-              { id: "BACKUP_GMAIL", label: "Backup & Gmail", icon: <Archive className="w-3.5 h-3.5" /> },
-              { id: "SHORTCUTS", label: "Shortcuts", icon: <Keyboard className="w-3.5 h-3.5" /> },
-            ] as Array<{ id: SettingsTab; label: string; icon: React.ReactNode }>
-          ).map((tab) => {
-            const active = activeSettingsTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveSettingsTab(tab.id)}
-                className={`shrink-0 inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-                  active
-                    ? "bg-[#C6F432] text-[#111315]"
-                    : "bg-[#F6F7F7] dark:bg-[#1D2126] text-[#757B82] dark:text-[#98A0AA] border border-[#E0E3E6] dark:border-[#2B313A]"
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
+        {/* Inner Scrollable Content Area (keeps scrollbar neatly inside rounded corners) */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4">
         {activeSettingsTab === "AI_THEME" && (
         <>
-        {/* Workspace Theme */}
-        <GeminiCard subtle className="space-y-2.5 !p-4">
-          <div className="flex items-center gap-2">
-            <Sun className="w-4 h-4" />
-            <h3 className="text-[14px] font-semibold">Workspace Theme</h3>
+        {/* Clean Appearance Card: Theme + Wallpaper */}
+        <div className="rounded-2xl bg-white dark:bg-[#14171C] border border-[#E3E6EA] dark:border-[#242A32] p-4 sm:p-5 space-y-5">
+          {/* Theme Mode Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#EEF0F3] dark:border-[#1E232B]">
+            <div>
+              <h3 className="text-[14px] font-bold text-[#111315] dark:text-[#F3F5F7]">
+                Workspace Theme
+              </h3>
+              <p className="text-[11.5px] text-[#757B82] dark:text-[#8A929D] mt-0.5">
+                Also toggle anytime from the sun/moon icon in the top bar
+              </p>
+            </div>
+            <div className="inline-flex items-center p-1 rounded-xl bg-[#F0F2F5] dark:bg-[#1B2028] border border-[#E3E6EA] dark:border-[#262C36]">
+              {(
+                [
+                  { mode: AppThemeMode.SYSTEM, label: "System", icon: <Monitor className="w-3.5 h-3.5" /> },
+                  { mode: AppThemeMode.LIGHT, label: "Light", icon: <Sun className="w-3.5 h-3.5" /> },
+                  { mode: AppThemeMode.DARK, label: "Dark", icon: <Moon className="w-3.5 h-3.5" /> },
+                ] as const
+              ).map((opt) => {
+                const selected = settings.themeMode === opt.mode;
+                return (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    onClick={() => setThemeMode(opt.mode)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition cursor-pointer ${
+                      selected
+                        ? "bg-[#C6F432] text-[#111315] shadow-sm"
+                        : "text-[#6C737C] dark:text-[#8A929D] hover:text-[#111315] dark:hover:text-white"
+                    }`}
+                  >
+                    {opt.icon}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { mode: AppThemeMode.SYSTEM, label: "System" },
-              { mode: AppThemeMode.LIGHT, label: "Light" },
-              { mode: AppThemeMode.DARK, label: "Dark" },
-            ].map((opt) => (
-              <GeminiFilterPill
-                key={opt.mode}
-                label={opt.label}
-                selected={settings.themeMode === opt.mode}
-                onClick={() => setThemeMode(opt.mode)}
+
+          {/* Background Wallpaper Section */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-[#5D7E00] dark:text-[#C6F432]" />
+                <h3 className="text-[14px] font-bold text-[#111315] dark:text-[#F3F5F7]">
+                  Background Wallpaper
+                </h3>
+              </div>
+              <span
+                className={`text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full ${
+                  wallpaper.mode === "none"
+                    ? "bg-[#ECEEF1] dark:bg-[#20262F] text-[#6C737C] dark:text-[#98A1AE]"
+                    : "bg-[#C6F432]/25 text-[#455F00] dark:bg-[#C6F432]/15 dark:text-[#C6F432]"
+                }`}
+              >
+                {wallpaper.mode === "none"
+                  ? "Default Solid"
+                  : wallpaper.mode === "image"
+                  ? "Custom Image"
+                  : WALLPAPER_PRESETS.find((p) => p.id === wallpaper.presetId)?.label || "Preset"}
+              </span>
+            </div>
+
+            {/* Vivid Preset Swatches */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setWallpaperError("");
+                  updateWallpaper({ mode: "none" });
+                }}
+                className={`relative h-14 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer transition-all bg-[#ECEEEF] dark:bg-[#0D1014] text-[#454C55] dark:text-[#CBD2DC] ${
+                  wallpaper.mode === "none"
+                    ? "border-[#C6F432] ring-2 ring-[#C6F432]/50"
+                    : "border-[#DFE2E7] dark:border-[#2A303A] hover:border-[#C6F432]/50"
+                }`}
+              >
+                {wallpaper.mode === "none" && (
+                  <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#C6F432] text-[#111315] flex items-center justify-center">
+                    <Check className="w-2.5 h-2.5 stroke-[3]" />
+                  </span>
+                )}
+                <span>Solid</span>
+              </button>
+              {WALLPAPER_PRESETS.map((preset) => {
+                const selected = wallpaper.mode === "preset" && wallpaper.presetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setWallpaperError("");
+                      updateWallpaper({ mode: "preset", presetId: preset.id });
+                    }}
+                    style={{
+                      backgroundColor: preset.bgColor,
+                      backgroundImage: preset.previewCss,
+                      backgroundSize: preset.id === "cyber-grid" ? "10px 10px, 10px 10px, 100% 100%" : "cover",
+                      backgroundRepeat: preset.id === "cyber-grid" ? "repeat, repeat, no-repeat" : "no-repeat",
+                    }}
+                    className={`relative h-14 rounded-xl border overflow-hidden cursor-pointer transition-all ${
+                      selected
+                        ? "border-[#C6F432] ring-2 ring-[#C6F432]/65"
+                        : "border-[#DFE2E7] dark:border-[#2A303A] hover:border-[#C6F432]/60"
+                    }`}
+                  >
+                    {selected && (
+                      <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#C6F432] text-[#111315] flex items-center justify-center shadow-sm">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/45 to-transparent text-white text-[10px] font-semibold px-1.5 pt-2.5 pb-1 truncate text-left">
+                      {preset.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+          {/* Upload or Image URL */}
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <label className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-[#111315] text-white dark:bg-[#C6F432] dark:text-[#111315] text-[11.5px] font-semibold cursor-pointer hover:opacity-90 shrink-0">
+              <FileUp className="w-3.5 h-3.5" />
+              Upload Image
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  try {
+                    setWallpaperError("");
+                    const dataUrl = await compressImageFileToDataUrl(file);
+                    updateWallpaper({ mode: "image", imageUrl: dataUrl });
+                  } catch (err) {
+                    setWallpaperError(err instanceof Error ? err.message : "Failed to load image.");
+                  }
+                }}
               />
-            ))}
+            </label>
+            <input
+              type="url"
+              value={wallpaperUrlInput}
+              onChange={(e) => setWallpaperUrlInput(e.target.value)}
+              placeholder="Or paste wallpaper image URL (https://...)"
+              className="flex-1 min-w-[180px] h-9 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 text-[12px]"
+            />
+            <OrvionCapsuleButton
+              label="Apply URL"
+              filledDark
+              onClick={() => {
+                const clean = wallpaperUrlInput.trim();
+                if (!/^https?:\/\//i.test(clean)) {
+                  setWallpaperError("Enter a valid http:// or https:// image URL.");
+                  return;
+                }
+                setWallpaperError("");
+                updateWallpaper({ mode: "image", imageUrl: clean });
+              }}
+            />
+            {wallpaper.mode !== "none" && (
+              <OrvionCapsuleButton
+                label="Reset"
+                onClick={() => {
+                  setWallpaperError("");
+                  setWallpaperUrlInput("");
+                  updateWallpaper({ ...DEFAULT_WALLPAPER_PREFS });
+                }}
+              />
+            )}
           </div>
-        </GeminiCard>
+          {wallpaperError && (
+            <p className="text-[11px] text-red-500 font-medium">{wallpaperError}</p>
+          )}
+
+          {/* Sliders & Fit Mode */}
+          {wallpaper.mode !== "none" && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <label className="space-y-1 text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-[#757B82]">Blur</span>
+                  <span className="font-mono font-semibold">{wallpaper.blurPx}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={24}
+                  step={1}
+                  value={wallpaper.blurPx}
+                  onChange={(e) => updateWallpaper({ blurPx: Number(e.target.value) })}
+                  className="w-full accent-[#C6F432] cursor-pointer"
+                />
+              </label>
+
+              <label className="space-y-1 text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-[#757B82]">Dim Overlay</span>
+                  <span className="font-mono font-semibold">
+                    {Math.round(wallpaper.dimOpacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={85}
+                  step={5}
+                  value={Math.round(wallpaper.dimOpacity * 100)}
+                  onChange={(e) => updateWallpaper({ dimOpacity: Number(e.target.value) / 100 })}
+                  className="w-full accent-[#C6F432] cursor-pointer"
+                />
+              </label>
+
+              <div className="space-y-1 text-[11px]">
+                <span className="text-[#757B82] block">Fit Mode</span>
+                <div className="flex items-center gap-1">
+                  {(["cover", "contain", "repeat"] as WallpaperFitMode[]).map((fit) => (
+                    <button
+                      key={fit}
+                      type="button"
+                      onClick={() => updateWallpaper({ fit })}
+                      className={`flex-1 h-7 rounded-lg text-[10.5px] font-semibold capitalize cursor-pointer border ${
+                        wallpaper.fit === fit
+                          ? "bg-[#C6F432] text-[#111315] border-transparent"
+                          : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A]"
+                      }`}
+                    >
+                      {fit}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          </div>
+        </div>
 
         {/* Optional Local Companion Backend Bridge (Extension Mode) */}
         {isChromeExtensionRuntime() && (
@@ -439,42 +683,51 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
         )}
 
         {/* Multi-Provider AI Choice (Paid & Unpaid) */}
-        <GeminiCard subtle className="space-y-3 !p-4">
+        <div className="rounded-2xl bg-white dark:bg-[#14171C] border border-[#E3E6EA] dark:border-[#242A32] p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#C6F432]" />
-              <h3 className="text-[14px] font-semibold">AI Provider & Tier Selection</h3>
+            <div>
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#5D7E00] dark:text-[#C6F432]" />
+                <h3 className="text-[14px] font-bold text-[#111315] dark:text-[#F3F5F7]">
+                  AI Provider &amp; Model
+                </h3>
+              </div>
+              <p className="text-[11.5px] text-[#757B82] dark:text-[#8A929D] mt-0.5">
+                Calls route via server proxy (<code className="font-mono">/api/ai/*</code>) using{" "}
+                <code className="font-mono">{activeProviderMeta.envVar}</code>.
+              </p>
             </div>
-            <GeminiPill text={formatActiveAiLabel(settings)} tone="lime" />
+            <span className="text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#C6F432]/25 text-[#455F00] dark:bg-[#C6F432]/15 dark:text-[#C6F432]">
+              {formatActiveAiLabel(settings)}
+            </span>
           </div>
 
-          <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-            Select any unpaid/free-tier or paid model across Google Gemini, Groq, OpenAI, local Ollama / OpenAI-compatible endpoints, or offline mode. All requests route statelessly through your server proxy (<code className="font-mono">/api/ai/*</code>) using your configured server Secrets (<code className="font-mono">{activeProviderMeta.envVar}</code>).
-          </p>
-
-          {/* Tier filter */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-[#757B82] dark:text-[#98A0AA] mr-1">
-              Plan Tier:
-            </span>
+          {/* Clean Tier Segmented Filter */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-[#F0F2F5] dark:bg-[#1B2028] border border-[#E3E6EA] dark:border-[#262C36]">
             {(
               [
                 { id: "ALL", label: "All Models" },
-                { id: "UNPAID", label: "Free / Unpaid Tier" },
+                { id: "UNPAID", label: "Free Tier" },
                 { id: "PAID", label: "Paid Tier" },
               ] as const
             ).map((t) => (
-              <GeminiFilterPill
+              <button
                 key={t.id}
-                label={t.label}
-                selected={tierFilter === t.id}
+                type="button"
                 onClick={() => setTierFilter(t.id)}
-              />
+                className={`px-3 py-1 rounded-lg text-[11.5px] font-semibold transition cursor-pointer ${
+                  tierFilter === t.id
+                    ? "bg-white dark:bg-[#2A313C] text-[#111315] dark:text-white shadow-sm"
+                    : "text-[#6C737C] dark:text-[#8A929D] hover:text-[#111315] dark:hover:text-white"
+                }`}
+              >
+                {t.label}
+              </button>
             ))}
           </div>
 
-          {/* Provider selection pills with readiness */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {/* Balanced 5-up Provider Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             {PROVIDER_TABS.map((prov) => {
               const selected = settings.aiEngine === prov.engine;
               const ready = isProviderReady(prov.engine);
@@ -483,35 +736,35 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                   key={prov.engine}
                   type="button"
                   onClick={() => handleSelectProvider(prov.engine)}
-                  className={`rounded-2xl p-2.5 text-left border transition-colors cursor-pointer ${
+                  className={`rounded-xl p-2.5 text-left border transition-all cursor-pointer ${
                     selected
-                      ? "bg-[#111315] text-white dark:bg-white dark:text-[#111315] border-[#111315] dark:border-white"
-                      : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A] hover:border-[#111315]/40 dark:hover:border-[#C6F432]/60"
+                      ? "bg-[#111315] text-white dark:bg-[#C6F432] dark:text-[#111315] border-transparent shadow-sm"
+                      : "bg-[#F7F8FA] dark:bg-[#1A1F26] border-[#E3E6EA] dark:border-[#262C36] hover:border-[#C6F432]/60"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[12px] font-semibold truncate">{prov.label}</span>
+                    <span className="text-[11.5px] font-bold truncate">{prov.label}</span>
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
                         ready ? "bg-[#10B981]" : "bg-[#F59E0B]"
                       }`}
-                      title={ready ? "Server secret ready" : `Set ${prov.envVar} in Secrets`}
+                      title={ready ? "Ready" : `Set ${prov.envVar} in Secrets`}
                     />
                   </div>
                   <p
                     className={`text-[10px] mt-0.5 truncate ${
-                      selected ? "opacity-75" : "text-[#757B82] dark:text-[#98A0AA]"
+                      selected ? "opacity-80" : "text-[#757B82] dark:text-[#8A929D]"
                     }`}
                   >
                     {prov.engine === AiSynthesisEngine.LOCAL_DETERMINISTIC
-                      ? "Zero API / Offline"
+                      ? "Offline"
                       : prov.engine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER
                         ? secretStatus?.customKey
-                          ? "Key Ready / Local"
-                          : "Ollama / Custom URL"
+                          ? "Key ready"
+                          : "Ollama / URL"
                         : ready
-                          ? `${prov.envVar} Ready`
-                          : `Needs ${prov.envVar}`}
+                          ? "Ready"
+                          : "Needs key"}
                   </p>
                 </button>
               );
@@ -635,7 +888,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
               />
             )}
           </div>
-        </GeminiCard>
+        </div>
         </>
         )}
 
@@ -997,215 +1250,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
           </div>
         )}
 
-        {/* TAB 3: BROWSER EXTENSION & FLOATING COMPANION */}
-        {activeSettingsTab === "BROWSER_EXTENSION" && (
-          <div className="space-y-3.5">
-            {/* In-App Floating Companion Controls */}
-            <GeminiCard subtle className="space-y-2.5 !p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Puzzle className="w-4 h-4 text-[#C6F432]" />
-                  <h3 className="text-[14px] font-semibold">
-                    Floating Screen Window (Drag & Hold • Hide as Icon)
-                  </h3>
-                </div>
-                <GeminiPill
-                  text={
-                    settings.extensionDockVisible === false
-                      ? "Hidden"
-                      : settings.extensionDockMinimized !== false
-                        ? "Minimized Icon"
-                        : "Expanded Window"
-                  }
-                  tone="lime"
-                />
-              </div>
-              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-                Keep a draggable ZaQDesk floating icon or companion panel over any screen to jump between sites, open tabs, 1-click autofill, and tap-to-copy every profile field & custom column.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {isChromeExtensionRuntime() && (
-                  <OrvionCapsuleButton
-                    label="Pop Out App Window"
-                    limeFill
-                    onClick={() => openExtensionAppWindow()}
-                  />
-                )}
-                <OrvionCapsuleButton
-                  label={
-                    settings.extensionDockVisible === false
-                      ? "Show Floating Extension"
-                      : "Hide Completely"
-                  }
-                  filledDark={settings.extensionDockVisible !== false}
-                  limeFill={settings.extensionDockVisible === false}
-                  onClick={() =>
-                    setExtensionDockVisible(settings.extensionDockVisible === false)
-                  }
-                />
-                <OrvionCapsuleButton
-                  label="Expand Floating Window"
-                  limeFill
-                  onClick={() => {
-                    setExtensionDockVisible(true);
-                    setExtensionDockMinimized(false);
-                    onClose();
-                  }}
-                />
-                <OrvionCapsuleButton
-                  label="Collapse to Floating Icon"
-                  onClick={() => {
-                    setExtensionDockVisible(true);
-                    setExtensionDockMinimized(true);
-                  }}
-                />
-              </div>
-            </GeminiCard>
-
-            {/* Download Real Browser Extensions for Chrome/Edge/Firefox/Safari */}
-            <GeminiCard subtle className="space-y-3 !p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-[#C6F432]" />
-                  <h3 className="text-[14px] font-semibold">
-                    Get Extensions for Your Browsers (All Websites)
-                  </h3>
-                </div>
-                <GeminiPill
-                  text={`${extensionBundle.customColumns.length} Custom Columns Synced`}
-                />
-              </div>
-              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-                Download a complete, pre-synced Manifest V3 browser extension for Chrome, Edge, Brave, Firefox, or Safari. Works on external job portals with the exact same draggable floating window, hide-as-icon button, 1-click autofill, per-data copy chips, and website jumper.
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {(
-                  [
-                    {
-                      id: "CHROME_EDGE",
-                      title: "Chrome / Edge / Brave",
-                      sub: "MV3 ZIP • Load Unpacked",
-                    },
-                    {
-                      id: "FIREFOX",
-                      title: "Mozilla Firefox",
-                      sub: "Gecko MV3 • about:debugging",
-                    },
-                    {
-                      id: "SAFARI",
-                      title: "Apple Safari",
-                      sub: "macOS / iOS Web Extension",
-                    },
-                  ] as Array<{ id: ExtensionBrowserTarget; title: string; sub: string }>
-                ).map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setSelectedBrowserTarget(b.id)}
-                    className={`rounded-2xl p-3 text-left border cursor-pointer transition-colors ${
-                      selectedBrowserTarget === b.id
-                        ? "bg-[#111315] text-white dark:bg-white dark:text-[#111315] border-transparent"
-                        : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A]"
-                    }`}
-                  >
-                    <p className="text-[12px] font-semibold">{b.title}</p>
-                    <p className="text-[10px] opacity-75 mt-0.5">{b.sub}</p>
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <OrvionCapsuleButton
-                  label={`Download ${
-                    selectedBrowserTarget === "CHROME_EDGE"
-                      ? "Chrome / Edge / Brave"
-                      : selectedBrowserTarget === "FIREFOX"
-                        ? "Firefox"
-                        : "Safari"
-                  } Extension (.zip)`}
-                  limeFill
-                  leadingIcon={<Download className="w-3.5 h-3.5" />}
-                  onClick={() => downloadBrowserExtensionPack(selectedBrowserTarget)}
-                />
-                <OrvionCapsuleButton
-                  label={copiedSyncJson ? "Copied Sync JSON" : "Copy Live Sync JSON"}
-                  leadingIcon={
-                    copiedSyncJson ? (
-                      <Check className="w-3.5 h-3.5" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )
-                  }
-                  onClick={() => {
-                    void navigator.clipboard.writeText(
-                      JSON.stringify(extensionBundle, null, 2)
-                    );
-                    setCopiedSyncJson(true);
-                    setTimeout(() => setCopiedSyncJson(false), 1800);
-                    notifyStatus("Copied Extension Sync JSON to paste in any browser extension");
-                  }}
-                />
-              </div>
-
-              <div className="rounded-xl bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] p-3 text-[11px] text-[#757B82] dark:text-[#98A0AA] space-y-1">
-                <p className="font-semibold text-[#111315] dark:text-[#F3F5F7]">
-                  Quick Install Guide:
-                </p>
-                <p>
-                  1. Unzip the downloaded extension folder • 2. Open{" "}
-                  <code className="font-mono">chrome://extensions</code> (or{" "}
-                  <code className="font-mono">about:debugging</code> in Firefox) • 3. Enable Developer Mode → Load Unpacked folder.
-                </p>
-              </div>
-            </GeminiCard>
-
-            {/* Zero-Install Bookmarklet for Phones & Locked Browsers */}
-            <GeminiCard subtle className="space-y-2 !p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[14px] font-semibold">
-                  Universal Instant Bookmarklet (Phone & Desktop)
-                </h3>
-                <GeminiPill text="No Extension Install Needed" />
-              </div>
-              <p className="text-[12px] text-[#757B82] dark:text-[#98A0AA]">
-                Drag this button onto your bookmarks bar (or copy & save as a browser bookmark URL on phone) to launch the exact same floating ZaQDesk window on any external site.
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href={bookmarkletHref}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    notifyStatus("Drag this pill to your bookmarks bar, or click Copy Bookmarklet!");
-                  }}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#111315] text-[#C6F432] dark:bg-white dark:text-[#111315] text-[12px] font-semibold cursor-grab"
-                >
-                  <Puzzle className="w-3.5 h-3.5" />
-                  ZaQDesk Floating Widget
-                </a>
-                <OrvionCapsuleButton
-                  label={copiedBookmarklet ? "Copied Bookmarklet!" : "Copy Bookmarklet URL"}
-                  limeFill
-                  leadingIcon={
-                    copiedBookmarklet ? (
-                      <Check className="w-3.5 h-3.5" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )
-                  }
-                  onClick={() => {
-                    void navigator.clipboard.writeText(bookmarkletHref);
-                    setCopiedBookmarklet(true);
-                    setTimeout(() => setCopiedBookmarklet(false), 1800);
-                    notifyStatus("Copied floating widget bookmarklet URL");
-                  }}
-                />
-              </div>
-            </GeminiCard>
-          </div>
-        )}
-
-        {/* TAB 4: BACKUP & GMAIL */}
+        {/* TAB 3: BACKUP & GMAIL */}
         {activeSettingsTab === "BACKUP_GMAIL" && (
         <>
         {/* Zero-Database Auto-Save, Full Platform Snapshot & One-Area Restore */}
@@ -1585,6 +1630,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
 
         {/* TAB 5: KEYBOARD SHORTCUTS */}
         {activeSettingsTab === "SHORTCUTS" && <KeyboardShortcutsTab />}
+        </div>
       </div>
 
       <QrQuickTransferModal

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "MecoTab — Full Local-First Workspace & Browser Studio",
   "short_name": "MecoTab",
-  "version": "1.3.0",
-  "description": "Pinned full-view MecoTab workspace by ArizVed inside Chrome with AI Agent chat & manual form injector, keyword autofill & auto-login, live multi-tab browser, Side Panel, and MV3 Sandbox Runner.",
+  "version": "1.8.0",
+  "description": "Pinned full-view MecoTab workspace by ArizVed with persona-aware autofill (Developer/Student/Professional Job), redesigned search command palette, clean settings, analytical line graphs, and AI Agent.",
   "permissions": [
     "storage",
     "unlimitedStorage",

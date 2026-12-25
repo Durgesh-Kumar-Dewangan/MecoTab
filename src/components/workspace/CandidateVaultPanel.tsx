@@ -7,11 +7,26 @@ import {
   FileDown,
   FileUp,
   ImagePlus,
+  Loader2,
   Plus,
   Sparkles,
   Trash2,
+  Wand2,
 } from "lucide-react";
 import { useNexus } from "../../context/NexusContext";
+import {
+  AutofillPersona,
+  buildPersonaOverrides,
+  getAutofillPersona,
+  getPersonaMeta,
+  setAutofillPersona,
+  subscribeAutofillPersona,
+} from "../../utils/autofillPersona";
+import {
+  isChromeExtensionRuntime,
+  smartAutofillActiveWebsite,
+} from "../../utils/chromeExtSync";
+import { AutofillPersonaToggle } from "./AutofillPersonaToggle";
 import {
   GeminiCard,
   GeminiFilterPill,
@@ -23,6 +38,8 @@ import {
 export const CandidateVaultPanel: React.FC = () => {
   const {
     profile,
+    platforms,
+    settings,
     answerVault,
     proofSnippets,
     saveCandidateProfile,
@@ -55,6 +72,52 @@ export const CandidateVaultPanel: React.FC = () => {
   const [githubHandle, setGithubHandle] = useState(profile.githubHandle);
   const [linkedinUrl, setLinkedinUrl] = useState(profile.linkedinUrl);
   const [resumeText, setResumeText] = useState(profile.resumeText);
+  const [persona, setPersona] = useState<AutofillPersona>(() => getAutofillPersona());
+  const [fillingTab, setFillingTab] = useState(false);
+  const [fillReceipt, setFillReceipt] = useState("");
+  const isExt = isChromeExtensionRuntime();
+
+  useEffect(() => {
+    return subscribeAutofillPersona((next) => setPersona(next));
+  }, []);
+
+  const handleFillActiveWebsite = async () => {
+    setFillingTab(true);
+    setFillReceipt("");
+    try {
+      const overrides = buildPersonaOverrides(persona, profile);
+      const res = await smartAutofillActiveWebsite({
+        profile,
+        answerVault,
+        platforms,
+        persona,
+        overrideFields: overrides,
+        aiSettings: {
+          engine: settings.aiEngine,
+          model: settings.aiModel,
+          baseUrl: settings.aiCustomBaseUrl,
+        },
+        allowAiFallback: true,
+      });
+      if (res.ok && res.filledCount > 0) {
+        const aiNote =
+          res.aiFilledCount && res.aiFilledCount > 0
+            ? ` (+${res.aiFilledCount} AI-mapped${res.aiProvider ? ` via ${res.aiProvider}` : ""})`
+            : "";
+        const msg = `Filled ${res.filledCount} field${res.filledCount === 1 ? "" : "s"}${aiNote}.`;
+        setFillReceipt(msg);
+        notifyStatus(msg);
+      } else {
+        const msg =
+          res.error ||
+          "No matching form fields found on the active website tab.";
+        setFillReceipt(msg);
+        notifyStatus(msg);
+      }
+    } finally {
+      setFillingTab(false);
+    }
+  };
 
   // Sync form inputs whenever an import updates profile in context
   useEffect(() => {
@@ -142,6 +205,50 @@ export const CandidateVaultPanel: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {/* Autofill Preference Mode Selector + 1-Click Side Panel Fill */}
+      <div className="rounded-2xl bg-white dark:bg-[#14171C] border border-[#E3E6EA] dark:border-[#242A32] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-[14px] font-bold text-[#111315] dark:text-[#F3F5F7]">
+              Autofill Form Preference
+            </h3>
+            <p className="text-[11.5px] text-[#6C737C] dark:text-[#8A929D] mt-0.5">
+              {getPersonaMeta(persona).description}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <AutofillPersonaToggle
+              value={persona}
+              onChange={(next) => {
+                setPersona(next);
+                setAutofillPersona(next);
+                notifyStatus(`Autofill mode set to ${getPersonaMeta(next).label}`);
+              }}
+            />
+            {isExt && (
+              <button
+                type="button"
+                disabled={fillingTab}
+                onClick={() => void handleFillActiveWebsite()}
+                className="h-9 px-3.5 rounded-xl bg-[#C6F432] hover:bg-[#D5FA62] disabled:opacity-60 text-[#111315] text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+              >
+                {fillingTab ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="w-3.5 h-3.5" />
+                )}
+                <span>Fill Active Website</span>
+              </button>
+            )}
+          </div>
+        </div>
+        {fillReceipt && (
+          <p className="text-[11.5px] font-medium text-[#4A6800] dark:text-[#C6F432]">
+            {fillReceipt}
+          </p>
+        )}
+      </div>
+
       {/* Local-Only Portability & Import/Export Banner */}
       <GeminiCard className="space-y-3">
         <GeminiSectionHeader

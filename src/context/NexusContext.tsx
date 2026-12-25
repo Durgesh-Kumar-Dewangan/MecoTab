@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { recordActivity } from "../utils/activityHistory";
 import {
   AdapterMode,
   AiBillingTier,
@@ -132,12 +133,6 @@ import {
   saveSnapshotToOpfs,
   syncWorkspaceToDirectory,
 } from "../utils/localSystemTools";
-import {
-  buildBrowserExtensionZip,
-  buildExtensionSyncBundle,
-  ExtensionBrowserTarget,
-  ExtensionSyncBundle,
-} from "../utils/browserExtensionBuilder";
 import {
   buildLocalDevPreviewBlob,
   fetchLivePublicCompanyIntel,
@@ -1125,12 +1120,6 @@ interface NexusContextValue {
   recoverFromLocalMirror: () => Promise<boolean>;
   resetPlatformLocalData: () => void;
 
-  // Floating Extension Dock & Browser Extensions
-  setExtensionDockVisible: (visible: boolean) => void;
-  setExtensionDockMinimized: (minimized: boolean) => void;
-  getExtensionSyncBundle: () => ExtensionSyncBundle;
-  downloadBrowserExtensionPack: (target: ExtensionBrowserTarget) => string;
-
   // Local-System Features (No Cloud DB)
   folderSyncName: string | null;
   folderAutoSyncEnabled: boolean;
@@ -1367,6 +1356,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const notifyStatus = useCallback((message: string) => {
+    recordActivity({ title: message });
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-2), { id, message }]);
     setTimeout(() => {
@@ -5375,48 +5365,6 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     store.profile.fullName,
   ]);
 
-  const setExtensionDockVisible = useCallback((visible: boolean) => {
-    setStore((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, extensionDockVisible: visible },
-    }));
-  }, []);
-
-  const setExtensionDockMinimized = useCallback((minimized: boolean) => {
-    setStore((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, extensionDockMinimized: minimized },
-    }));
-  }, []);
-
-  const getExtensionSyncBundle = useCallback((): ExtensionSyncBundle => {
-    const allSignups = store.platforms.flatMap((p) => p.savedSignups ?? []);
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-    return buildExtensionSyncBundle({
-      profile: store.profile,
-      customColumns: store.profile.customColumns ?? [],
-      platformSignups: allSignups,
-      platforms: store.platforms,
-      answerVault: store.answerVault,
-      proofSnippets: store.proofSnippets,
-      appUrl: origin,
-    });
-  }, [store.answerVault, store.platforms, store.profile, store.proofSnippets]);
-
-  const downloadBrowserExtensionPack = useCallback(
-    (target: ExtensionBrowserTarget): string => {
-      const bundle = getExtensionSyncBundle();
-      const blob = buildBrowserExtensionZip(target, bundle);
-      const slug = target.toLowerCase();
-      const fileName = `zaqdesk_extension_${slug}.zip`;
-      triggerBlobDownload(blob, fileName);
-      notifyStatus(`Downloaded ${target.replace("_", "/")} Extension (${fileName})`);
-      return fileName;
-    },
-    [getExtensionSyncBundle, notifyStatus]
-  );
-
   const syncNowToOsFolder = useCallback(async (): Promise<{
     ok: boolean;
     message: string;
@@ -6849,10 +6797,6 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     restoreMultipleFilesInOneArea,
     recoverFromLocalMirror,
     resetPlatformLocalData,
-    setExtensionDockVisible,
-    setExtensionDockMinimized,
-    getExtensionSyncBundle,
-    downloadBrowserExtensionPack,
     folderSyncName,
     folderAutoSyncEnabled,
     lastFolderSyncAt,
