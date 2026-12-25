@@ -10,6 +10,7 @@ import {
   isChromeExtensionRuntime,
   resolveApiUrl,
 } from "./chromeExtSync";
+import { buildByokRequestHeaders, hasByokKeyForEngine, runDirectByokCompletion } from "./aiByokStore";
 
 export type LatexTemplateStyle = "CLASSIC_ATS" | "MODERN_TECH";
 
@@ -407,9 +408,10 @@ export async function tailorLatexDraftWithAi(
     };
   };
 
+  const extNeedsDirectByok = isChromeExtensionRuntime() && !hasCustomBackend();
   if (
     settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC ||
-    (isChromeExtensionRuntime() && !hasCustomBackend())
+    (extNeedsDirectByok && !hasByokKeyForEngine(settings.aiEngine))
   ) {
     return { draft: deterministicTailor(), providerLabel: "Local ATS Keyword Ranker" };
   }
@@ -425,19 +427,42 @@ export async function tailorLatexDraftWithAi(
       `Return strictly valid JSON: {"summary":"...","bullets":["...","..."],"coverNote":"..."}`,
     ].join("\n");
 
-    const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt,
+    let rawText = "";
+    let providerLabel = "AI";
+    let modelUsed = settings.aiModel;
+
+    if (extNeedsDirectByok) {
+      const direct = await runDirectByokCompletion({
         engine: settings.aiEngine,
         model: settings.aiModel,
         baseUrl: settings.aiCustomBaseUrl,
-      }),
-    });
-    const data = (await res.json()) as { text?: string; providerLabel?: string; model?: string };
-    if (res.ok && data.text) {
-      const cleaned = data.text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+        systemInstruction: "Return strictly valid JSON matching the requested schema. No markdown commentary.",
+        userPrompt: prompt,
+      });
+      rawText = direct.text;
+      providerLabel = direct.providerLabel;
+      modelUsed = direct.model;
+    } else {
+      const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
+        method: "POST",
+        headers: buildByokRequestHeaders(settings.aiEngine, settings.aiCustomBaseUrl),
+        body: JSON.stringify({
+          prompt,
+          engine: settings.aiEngine,
+          model: settings.aiModel,
+          baseUrl: settings.aiCustomBaseUrl,
+        }),
+      });
+      const data = (await res.json()) as { text?: string; providerLabel?: string; model?: string };
+      if (res.ok && data.text) {
+        rawText = data.text;
+        providerLabel = data.providerLabel || "AI";
+        modelUsed = data.model || settings.aiModel;
+      }
+    }
+
+    if (rawText) {
+      const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]) as {
@@ -458,7 +483,7 @@ export async function tailorLatexDraftWithAi(
             experiences: updatedExp,
             coverNote: parsed.coverNote?.trim() || base.coverNote,
           },
-          providerLabel: `${data.providerLabel || "AI"} (${data.model || settings.aiModel})`,
+          providerLabel: `${providerLabel} (${modelUsed})`,
         };
       }
     }

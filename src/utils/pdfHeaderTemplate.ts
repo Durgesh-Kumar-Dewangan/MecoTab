@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 
-export const OFFICIAL_LOGO_URL = "./assets/aistudio/Screenshot_20261218-105427_17fa56fa.png";
+export const OFFICIAL_LOGO_URL = "./mecotab-logo.png";
 
 let cachedLogoDataUrl: string | null = null;
 

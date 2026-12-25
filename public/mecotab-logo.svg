@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#191D23"/>
+      <stop offset="50%" stop-color="#0E1014"/>
+      <stop offset="100%" stop-color="#090B0D"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9EA6B2" stop-opacity="0.7"/>
+      <stop offset="50%" stop-color="#2A2F38" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#767E8A" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="metalLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#E6EBF1"/>
+      <stop offset="100%" stop-color="#BCC5D1"/>
+    </linearGradient>
+    <linearGradient id="metalMid" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EEF2F6"/>
+      <stop offset="60%" stop-color="#CBD3DD"/>
+      <stop offset="100%" stop-color="#96A1AF"/>
+    </linearGradient>
+    <linearGradient id="metalDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A8B2BF"/>
+      <stop offset="100%" stop-color="#6B7582"/>
+    </linearGradient>
+    <radialGradient id="limeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#D9FF5B" stop-opacity="0.9"/>
+      <stop offset="45%" stop-color="#C6F432" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#C6F432" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Obsidian metallic rounded squircle base -->
+  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#bg)" stroke="url(#rim)" stroke-width="6"/>
+  <rect x="30" y="30" width="452" height="452" rx="102" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="2"/>
+
+  <!-- Subtle lime ambient center aura -->
+  <circle cx="256" cy="256" r="78" fill="url(#limeGlow)"/>
+
+  <!-- Interlocking 3D faceted left-right geometric chain loops with arrow -->
+  <g transform="translate(0, 2)">
+    <!-- Left loop outer facet -->
+    <path d="M180 144 L106 196 C98 202 94 210 94 220 L94 292 C94 302 98 310 106 316 L180 368 C192 376 208 375 219 365 L322 276 L293 248 L198 328 L138 286 L138 226 L194 186 L252 228 L280 201 L219 147 C208 138 192 136 180 144 Z"
+          fill="url(#metalLight)"/>
+    <!-- Left bevel shading -->
+    <path d="M180 144 L194 186 L138 226 L94 220 C94 210 98 202 106 196 Z" fill="#FFFFFF"/>
+    <path d="M94 292 L138 286 L198 328 L180 368 L106 316 C98 310 94 302 94 292 Z" fill="url(#metalMid)"/>
+    <path d="M194 186 L219 147 L280 201 L252 228 Z" fill="url(#metalDark)"/>
+
+    <!-- Inner lime edge accent along diagonal bridge -->
+    <path d="M214 318 L294 252 L299 258 L220 326 Z" fill="#C6F432" opacity="0.9"/>
+    <path d="M236 226 L282 186 L288 192 L241 232 Z" fill="#C6F432" opacity="0.7"/>
+
+    <!-- Right loop outer facet -->
+    <path d="M332 144 C320 136 304 138 293 147 L190 236 C177 247 177 265 190 276 L225 305 L254 277 L224 256 L314 184 L374 226 L374 286 L318 326 L278 294 L250 323 L293 365 C304 375 320 376 332 368 L406 316 C414 310 418 302 418 292 L418 220 C418 210 414 202 406 196 Z"
+          fill="url(#metalMid)"/>
+    <!-- Right bevel shading -->
+    <path d="M332 144 L314 184 L374 226 L418 220 C418 210 414 202 406 196 Z" fill="#FFFFFF"/>
+    <path d="M418 292 L374 286 L318 326 L332 368 L406 316 C414 310 418 302 418 292 Z" fill="url(#metalDark)"/>
+
+    <!-- Center forward-pointing arrow head -->
+    <path d="M294 236 L342 256 L296 306 L300 273 L282 260 Z" fill="url(#metalLight)"/>
+    <path d="M294 236 L342 256 L300 264 Z" fill="#FFFFFF"/>
+    <path d="M300 264 L342 256 L296 306 Z" fill="#CFD7E2"/>
+  </g>
+
+  <!-- Glowing Lime 4-Point Sparkle Core -->
+  <path filter="url(#glow)"
+        d="M256 226 C259 245 267 253 286 256 C267 259 259 267 256 286 C253 267 245 259 226 256 C245 253 253 245 256 226 Z"
+        fill="#C6F432"/>
+  <path d="M256 236 C258 249 263 254 276 256 C263 258 258 263 256 276 C254 263 249 258 236 256 C249 254 254 249 256 236 Z"
+        fill="#EFFF9E"/>
+</svg>

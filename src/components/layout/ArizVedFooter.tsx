@@ -44,17 +44,8 @@ export const ArizVedFooter: React.FC<ArizVedFooterProps> = ({
             </div>
 
             <p className="text-[13px] leading-relaxed text-[#98A0AA] max-w-xs">
-              ZaQDesk &amp; MecoTab Studio. Local-first workspace, job scout, smart autofill &amp; browser hub engineered by ArizVed.
+              MecoTab. Local-first workspace, job scout, smart autofill &amp; browser hub engineered by ArizVed.
             </p>
-
-            <div className="text-[12.5px] text-[#C8CED6] space-y-0.5">
-              <a
-                href="mailto:github.durgesh@gmail.com"
-                className="hover:text-[#C6F432] transition-colors block"
-              >
-                github.durgesh@gmail.com
-              </a>
-            </div>
           </div>
 
           {/* Middle: 2 clean navigation columns */}

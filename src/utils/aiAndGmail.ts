@@ -19,6 +19,11 @@ import {
   isChromeExtensionRuntime,
   resolveApiUrl,
 } from "./chromeExtSync";
+import {
+  buildByokRequestHeaders,
+  hasByokKeyForEngine,
+  runDirectByokCompletion,
+} from "./aiByokStore";
 
 export function computeLocalMatch(job: JobListingEntity, profile: CandidateProfileEntity) {
   const reqTokens = job.requirementsCsv
@@ -143,9 +148,10 @@ export async function analyzeAndSynthesizeJobApplication(
   const fieldMappings = buildDryRunMappings(job, profile, vaultAnswers, proofSnippets);
   const localDraft = buildLocalCoverNote(job, profile, proofSnippets, localMatch.matched);
 
+  const extNeedsDirectByok = isChromeExtensionRuntime() && !hasCustomBackend();
   if (
     settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC ||
-    (isChromeExtensionRuntime() && !hasCustomBackend())
+    (extNeedsDirectByok && !hasByokKeyForEngine(settings.aiEngine))
   ) {
     return {
       scorePercent: localMatch.score,
@@ -170,10 +176,46 @@ export async function analyzeAndSynthesizeJobApplication(
     `JD Excerpt: ${job.description.slice(0, 500)}`,
   ].join("\n");
 
+  if (extNeedsDirectByok) {
+    try {
+      const direct = await runDirectByokCompletion({
+        engine: settings.aiEngine,
+        model: settings.aiModel,
+        baseUrl: settings.aiCustomBaseUrl,
+        systemInstruction:
+          "You are an executive technical career strategist. Draft crisp, high-signal 110-word tailored cover notes grounded strictly in the candidate's provided proof and stack. Return plain text only.",
+        userPrompt: prompt,
+      });
+      return {
+        scorePercent: localMatch.score,
+        matchedKeywords: localMatch.matched,
+        missingGaps: localMatch.gaps,
+        tailoredCoverNote: direct.text,
+        fieldMappings: fieldMappings.map((m) =>
+          m.source === FieldMappingSource.AI && m.fieldName === "Tailored Cover Note"
+            ? { ...m, proposedValue: direct.text }
+            : m
+        ),
+        usedLiveAi: true,
+        providerUsedLabel: `${direct.providerLabel} (${direct.model})`,
+      };
+    } catch (err) {
+      return {
+        scorePercent: localMatch.score,
+        matchedKeywords: localMatch.matched,
+        missingGaps: localMatch.gaps,
+        tailoredCoverNote: localDraft,
+        fieldMappings,
+        usedLiveAi: false,
+        providerUsedLabel: `Local Fallback (${err instanceof Error ? err.message : "BYOK error"})`,
+      };
+    }
+  }
+
   try {
     const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: buildByokRequestHeaders(settings.aiEngine, settings.aiCustomBaseUrl),
       body: JSON.stringify({
         prompt,
         engine: settings.aiEngine,
@@ -260,9 +302,10 @@ export async function generateAiFormAnswer(
           .filter(Boolean)
           .join(" ");
 
+  const extNeedsDirectByok = isChromeExtensionRuntime() && !hasCustomBackend();
   if (
     settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC ||
-    (isChromeExtensionRuntime() && !hasCustomBackend())
+    (extNeedsDirectByok && !hasByokKeyForEngine(settings.aiEngine))
   ) {
     return {
       answer: localAnswer,
@@ -270,10 +313,38 @@ export async function generateAiFormAnswer(
     };
   }
 
+  if (extNeedsDirectByok) {
+    try {
+      const direct = await runDirectByokCompletion({
+        engine: settings.aiEngine,
+        model: settings.aiModel,
+        baseUrl: settings.aiCustomBaseUrl,
+        systemInstruction:
+          "You help a job applicant autofill web forms accurately. Answer clearly and concisely using only the provided profile facts. Return plain text ready to paste.",
+        userPrompt: [
+          `Question: ${question}`,
+          targetRole ? `Target Role: ${targetRole}` : "",
+          `Profile: ${profile.fullName} | ${profile.email} | ${profile.phone} | ${profile.location}\nHeadline: ${profile.headline}\nSkills: ${profile.skillsCsv}\nExperience: ${profile.experienceSummary}\nEducation: ${profile.educationSummary}`,
+          selectedCols.length > 0 ? `Saved Columns:\n${selectedCols.map((c) => `${c.columnTitle}: ${c.value}`).join("\n")}` : "",
+          profile.resumeText ? `Resume:\n${profile.resumeText.slice(0, 3000)}` : "",
+        ].filter(Boolean).join("\n\n"),
+      });
+      return {
+        answer: direct.text,
+        providerLabel: `${direct.providerLabel} (${direct.model})`,
+      };
+    } catch (err) {
+      return {
+        answer: localAnswer,
+        providerLabel: `Local Fallback (${err instanceof Error ? err.message : "BYOK error"})`,
+      };
+    }
+  }
+
   try {
     const res = await fetch(resolveApiUrl("/api/ai/answer"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: buildByokRequestHeaders(settings.aiEngine, settings.aiCustomBaseUrl),
       body: JSON.stringify({
         question,
         targetRole,
@@ -328,9 +399,10 @@ export async function generateAiProfileSummary(
     .filter(Boolean)
     .join(" ");
 
+  const extNeedsDirectByok = isChromeExtensionRuntime() && !hasCustomBackend();
   if (
     settings.aiEngine === AiSynthesisEngine.LOCAL_DETERMINISTIC ||
-    (isChromeExtensionRuntime() && !hasCustomBackend())
+    (extNeedsDirectByok && !hasByokKeyForEngine(settings.aiEngine))
   ) {
     return { summary: localSummary, providerLabel: "Local Deterministic Engine" };
   }
@@ -349,10 +421,32 @@ export async function generateAiProfileSummary(
     .filter(Boolean)
     .join("\n");
 
+  if (extNeedsDirectByok) {
+    try {
+      const direct = await runDirectByokCompletion({
+        engine: settings.aiEngine,
+        model: settings.aiModel,
+        baseUrl: settings.aiCustomBaseUrl,
+        systemInstruction:
+          "You are an executive technical career strategist. Write crisp, grounded profile summaries. Return plain text only.",
+        userPrompt: prompt,
+      });
+      return {
+        summary: direct.text,
+        providerLabel: `${direct.providerLabel} (${direct.model})`,
+      };
+    } catch (err) {
+      return {
+        summary: localSummary,
+        providerLabel: `Local Fallback (${err instanceof Error ? err.message : "BYOK error"})`,
+      };
+    }
+  }
+
   try {
     const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: buildByokRequestHeaders(settings.aiEngine, settings.aiCustomBaseUrl),
       body: JSON.stringify({
         prompt,
         engine: settings.aiEngine,

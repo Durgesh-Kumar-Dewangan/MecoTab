@@ -10,6 +10,8 @@ import {
   Database,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileDown,
   FileUp,
   FolderSync,
@@ -38,6 +40,16 @@ import {
 import { AiBillingTier, AiSynthesisEngine, AppThemeMode } from "../../types/nexus";
 import { AI_PROVIDER_PRESETS } from "../../data/seedData";
 import { formatActiveAiLabel } from "../../utils/aiAndGmail";
+import {
+  BYOK_PROVIDER_DOCS,
+  ByokKeysMap,
+  clearByokKey,
+  engineToByokProvider,
+  getByokKeys,
+  setByokCustomBaseUrl,
+  setByokKey,
+  subscribeByokKeys,
+} from "../../utils/aiByokStore";
 import {
   getBackendBaseUrl,
   getExtensionRedirectUrl,
@@ -246,6 +258,20 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   const [refreshingSecrets, setRefreshingSecrets] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [secretStatus, setSecretStatus] = useState<ProviderSecretStatus | null>(null);
+  const [byokKeys, setByokKeys] = useState<ByokKeysMap>(() => getByokKeys());
+  const [byokDraft, setByokDraft] = useState<string>("");
+  const [showByokPlain, setShowByokPlain] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setByokKeys(getByokKeys());
+    return subscribeByokKeys(sync);
+  }, []);
+
+  useEffect(() => {
+    const pk = engineToByokProvider(settings.aiEngine);
+    setByokDraft(pk ? byokKeys[pk] : "");
+    setShowByokPlain(false);
+  }, [settings.aiEngine, byokKeys]);
 
   const refreshSecretStatus = async (notify = false) => {
     if (isChromeExtensionRuntime() && !hasCustomBackend()) {
@@ -313,14 +339,26 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
 
   const consentUrl = buildConsentUrl(gmailClientId, gmailRedirectUri);
 
-  const isProviderReady = (engine: AiSynthesisEngine): boolean => {
-    if (engine === AiSynthesisEngine.LOCAL_DETERMINISTIC) return true;
+  const isProviderByokReady = (engine: AiSynthesisEngine): boolean => {
+    const pk = engineToByokProvider(engine);
+    if (!pk) return false;
+    return Boolean(byokKeys[pk]?.trim());
+  };
+
+  const isProviderServerReady = (engine: AiSynthesisEngine): boolean => {
     if (!secretStatus) return false;
     if (engine === AiSynthesisEngine.GEMINI_SERVER) return secretStatus.gemini;
     if (engine === AiSynthesisEngine.GROQ_SERVER) return secretStatus.groq;
     if (engine === AiSynthesisEngine.OPENAI_SERVER) return secretStatus.openai;
-    if (engine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER) return true; // Ollama works without key
+    if (engine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER) return secretStatus.customKey;
     return false;
+  };
+
+  const isProviderReady = (engine: AiSynthesisEngine): boolean => {
+    if (engine === AiSynthesisEngine.LOCAL_DETERMINISTIC) return true;
+    if (isProviderByokReady(engine)) return true;
+    if (engine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER) return true; // Ollama works without key
+    return isProviderServerReady(engine);
   };
 
   const activeProviderMeta =
@@ -778,8 +816,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                 </h3>
               </div>
               <p className="text-[11.5px] text-[#757B82] dark:text-[#8A929D] mt-0.5">
-                Calls route via server proxy (<code className="font-mono">/api/ai/*</code>) using{" "}
-                <code className="font-mono">{activeProviderMeta.envVar}</code>.
+                Bring Your Own Key (BYOK) directly below for all AI providers, agents &amp; smart autofill — stored locally in your browser.
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#C6F432]/25 text-[#455F00] dark:bg-[#C6F432]/15 dark:text-[#C6F432]">
@@ -854,13 +891,13 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                     >
                       {prov.engine === AiSynthesisEngine.LOCAL_DETERMINISTIC
                         ? "Offline"
-                        : prov.engine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER
-                          ? secretStatus?.customKey
-                            ? "Key ready"
-                            : "Ollama / URL"
-                          : ready
-                            ? "Key ready"
-                            : "Needs secret"}
+                        : isProviderByokReady(prov.engine)
+                          ? "BYOK ready"
+                          : isProviderServerReady(prov.engine)
+                            ? "Server key"
+                            : prov.engine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER
+                              ? "Ollama / BYOK"
+                              : "Add key"}
                     </p>
                   </div>
                 </button>
@@ -909,88 +946,182 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
             </div>
           )}
 
-          {/* Custom Model ID + Optional OpenAI-Compatible Endpoint URL */}
-          {settings.aiEngine !== AiSynthesisEngine.LOCAL_DETERMINISTIC && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <label className="space-y-1">
-                <span className="text-[11px] text-[#757B82] dark:text-[#98A0AA]">
-                  Model ID (any paid or free model)
-                </span>
-                <input
-                  type="text"
-                  value={modelInput}
-                  onChange={(e) => setModelInput(e.target.value)}
-                  placeholder="e.g. llama-3.3-70b-versatile, gpt-4o-mini, gemini-4-hydrogen"
-                  className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-1.5 text-[12px] font-mono"
-                />
-              </label>
+          {/* Model ID + Optional Base URL + Direct BYOK Key Manager */}
+          {settings.aiEngine !== AiSynthesisEngine.LOCAL_DETERMINISTIC && (() => {
+            const pk = engineToByokProvider(settings.aiEngine);
+            const docs = pk ? BYOK_PROVIDER_DOCS[pk] : null;
+            const hasByok = isProviderByokReady(settings.aiEngine);
+            const hasServer = isProviderServerReady(settings.aiEngine);
+            return (
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-[#757B82] dark:text-[#98A0AA]">
+                      Model ID (any free or paid model)
+                    </span>
+                    <input
+                      type="text"
+                      value={modelInput}
+                      onChange={(e) => setModelInput(e.target.value)}
+                      placeholder="e.g. llama-3.3-70b-versatile, gpt-4o-mini, gemini-4-hydrogen"
+                      className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-2 text-[12px] font-mono"
+                    />
+                  </label>
 
-              {settings.aiEngine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER ? (
-                <label className="space-y-1">
-                  <span className="text-[11px] text-[#757B82] dark:text-[#98A0AA]">
-                    OpenAI-Compatible Base URL
-                  </span>
-                  <input
-                    type="url"
-                    value={baseUrlInput}
-                    onChange={(e) => setBaseUrlInput(e.target.value)}
-                    placeholder="http://localhost:11434/v1"
-                    className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-1.5 text-[12px] font-mono"
-                  />
-                </label>
-              ) : (
-                <div className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white/60 dark:bg-[#16191D]/60 px-3 py-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Cpu className="w-4 h-4 text-[#757B82] shrink-0" />
-                    <div className="text-[11px] leading-snug min-w-0">
-                      <p className="font-semibold flex items-center gap-1.5 flex-wrap">
-                        <span>Secret:</span>
-                        <code className="font-mono text-[#111315] dark:text-[#E6E9ED]">
-                          {activeProviderMeta.envVar}
-                        </code>
-                        <span
-                          className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full ${
-                            isProviderReady(settings.aiEngine)
-                              ? "bg-[#10B981]/15 text-[#047857] dark:text-[#34D399]"
-                              : "bg-[#F59E0B]/15 text-[#B45309] dark:text-[#FBBF24]"
-                          }`}
+                  {settings.aiEngine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER ? (
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-[#757B82] dark:text-[#98A0AA]">
+                        OpenAI-Compatible Base URL
+                      </span>
+                      <input
+                        type="url"
+                        value={baseUrlInput}
+                        onChange={(e) => {
+                          setBaseUrlInput(e.target.value);
+                          setByokCustomBaseUrl(e.target.value);
+                        }}
+                        placeholder="http://localhost:11434/v1"
+                        className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] px-3 py-2 text-[12px] font-mono"
+                      />
+                    </label>
+                  ) : (
+                    <div className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-[#F7F8FA] dark:bg-[#16191D]/70 px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AiProviderLogo engine={settings.aiEngine} size={18} className="shrink-0" />
+                        <div className="text-[11px] leading-snug min-w-0">
+                          <p className="font-semibold flex items-center gap-1.5 flex-wrap">
+                            <span>{docs?.label}</span>
+                            <span
+                              className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full ${
+                                hasByok
+                                  ? "bg-[#C6F432]/25 text-[#3F5700] dark:text-[#C6F432]"
+                                  : hasServer
+                                    ? "bg-[#10B981]/15 text-[#047857] dark:text-[#34D399]"
+                                    : "bg-[#F59E0B]/15 text-[#B45309] dark:text-[#FBBF24]"
+                              }`}
+                            >
+                              {hasByok ? "BYOK Active" : hasServer ? "Server Secret" : "Not set"}
+                            </span>
+                          </p>
+                          <p className="text-[#757B82] dark:text-[#98A0AA] truncate">
+                            {hasByok
+                              ? "Using your personal browser key across all AI tools."
+                              : hasServer
+                                ? `Fallback: server env ${docs?.envVar}`
+                                : `Paste your ${docs?.label} API key below to enable.`}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        title="Refresh server secret status"
+                        disabled={refreshingSecrets}
+                        onClick={() => void refreshSecretStatus(true)}
+                        className="w-7 h-7 rounded-lg bg-[#EAECEF] dark:bg-[#232933] hover:bg-[#DFE2E7] dark:hover:bg-[#2D3440] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${refreshingSecrets ? "animate-spin" : ""}`} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Direct BYOK Key Input Card */}
+                {pk && docs && (
+                  <div className="rounded-xl border border-[#DFE2E7] dark:border-[#262D38] bg-[#F7F8FA] dark:bg-[#11151B] p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[#111315] dark:text-[#F3F5F7]">
+                        <KeyRound className="w-3.5 h-3.5 text-[#5D7E00] dark:text-[#C6F432]" />
+                        <span>{docs.label} BYOK API Key</span>
+                      </span>
+                      <a
+                        href={docs.keyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#5D7E00] dark:text-[#C6F432] hover:underline"
+                      >
+                        <span>Get key</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                      <div className="relative flex-1 min-w-[180px]">
+                        <input
+                          type={showByokPlain ? "text" : "password"}
+                          value={byokDraft}
+                          onChange={(e) => setByokDraft(e.target.value)}
+                          placeholder={docs.keyHint}
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="w-full rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] pl-3 pr-9 py-2 text-[12px] font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowByokPlain((v) => !v)}
+                          title={showByokPlain ? "Hide key" : "Show key"}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-[#757B82] hover:text-[#111315] dark:hover:text-white cursor-pointer"
                         >
-                          {isProviderReady(settings.aiEngine) ? "Configured" : "Not set"}
-                        </span>
-                      </p>
-                      <p className="text-[#757B82] dark:text-[#98A0AA] truncate">
-                        {isProviderReady(settings.aiEngine)
-                          ? "Active on server proxy (/api/ai/*)."
-                          : "Add in Settings > Secrets or .env, then refresh."}
-                      </p>
+                          {showByokPlain ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setByokKey(pk, byokDraft);
+                          setAiConfiguration({
+                            engine: settings.aiEngine,
+                            model: modelInput,
+                            customBaseUrl: baseUrlInput,
+                          });
+                          notifyStatus(
+                            byokDraft.trim()
+                              ? `Saved ${docs.label} BYOK key locally in this browser.`
+                              : `Cleared ${docs.label} BYOK key.`
+                          );
+                        }}
+                        className="h-[36px] px-3.5 rounded-xl bg-[#C6F432] text-[#111315] text-[11.5px] font-bold hover:bg-[#D7FA66] cursor-pointer shrink-0"
+                      >
+                        Save Key
+                      </button>
+
+                      {hasByok && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearByokKey(pk);
+                            setByokDraft("");
+                            notifyStatus(`Removed ${docs.label} BYOK key from this browser.`);
+                          }}
+                          title="Clear saved BYOK key"
+                          className="h-[36px] px-2.5 rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] text-rose-500 hover:bg-rose-500/10 text-[11.5px] font-semibold cursor-pointer shrink-0 inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Clear</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#757B82] dark:text-[#8A929D]">
+                      <span>Stored locally in browser (localStorage) • Never saved on server or code.</span>
+                      <span className="inline-flex items-center gap-2">
+                        {(["gemini", "groq", "openai", "custom"] as const).map((k) => (
+                          <span key={k} className="inline-flex items-center gap-1 capitalize">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                byokKeys[k] ? "bg-[#10B981]" : "bg-[#9CA3AF]/50"
+                              }`}
+                            />
+                            {k}
+                          </span>
+                        ))}
+                      </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      title={`Copy ${activeProviderMeta.envVar}`}
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(activeProviderMeta.envVar);
-                        notifyStatus(`Copied ${activeProviderMeta.envVar}`);
-                      }}
-                      className="w-7 h-7 rounded-lg bg-[#F0F2F5] dark:bg-[#232933] hover:bg-[#E2E5E9] dark:hover:bg-[#2D3440] flex items-center justify-center cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Refresh secret status from server"
-                      disabled={refreshingSecrets}
-                      onClick={() => void refreshSecretStatus(true)}
-                      className="w-7 h-7 rounded-lg bg-[#F0F2F5] dark:bg-[#232933] hover:bg-[#E2E5E9] dark:hover:bg-[#2D3440] flex items-center justify-center cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${refreshingSecrets ? "animate-spin" : ""}`} />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {settings.aiEngine !== AiSynthesisEngine.LOCAL_DETERMINISTIC && (

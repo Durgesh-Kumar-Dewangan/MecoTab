@@ -5,6 +5,11 @@ import {
   DiscoveredJobItem,
   PlatformEntity,
 } from "../types/nexus";
+import {
+  buildByokRequestHeaders,
+  hasByokKeyForEngine,
+  runDirectByokCompletion,
+} from "./aiByokStore";
 
 interface ChromeTabsLike {
   create?: (props: { url: string; active?: boolean; pinned?: boolean }) => void | Promise<unknown>;
@@ -1452,45 +1457,77 @@ export async function smartAutofillActiveWebsite(options: {
   let aiFilledCount = 0;
   let aiProvider: string | undefined;
 
-  // AI Smart-Fill fallback for remaining unfilled fields on any website (routes via server proxy)
-  const canCallBackendAi =
+  // AI Smart-Fill fallback for remaining unfilled fields on any website (supports BYOK directly OR server proxy)
+  const extNoBackend = isChromeExtensionRuntime() && !hasCustomBackend();
+  const canCallAi =
     allowAiFallback &&
     aiSettings?.engine !== "LOCAL_DETERMINISTIC" &&
-    (!isChromeExtensionRuntime() || hasCustomBackend());
+    (!extNoBackend || hasByokKeyForEngine(aiSettings?.engine));
 
-  if (canCallBackendAi && primary.ok) {
+  if (canCallAi && primary.ok) {
     try {
       const inspected = await inspectActiveChromeTabFields();
       if (inspected.ok && inspected.fields.length > 0) {
         const profileSummary = buildCompactProfileFacts(profile, answerVault, persona);
-        const resp = await fetch(resolveApiUrl("/api/ai/autofill-map"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fields: inspected.fields.slice(0, 35),
-            profileSummary,
-            persona: persona || "ALL",
-            pageUrl: inspected.tabUrl || primary.tabUrl || "",
-            engine: aiSettings?.engine,
-            model: aiSettings?.model,
+        const trimmedFields = inspected.fields.slice(0, 35);
+        let mappedObj: Record<string, string> | null = null;
+        let usedProvider = "AI";
+
+        if (extNoBackend) {
+          const direct = await runDirectByokCompletion({
+            engine: aiSettings?.engine || "GEMINI_SERVER",
+            model: aiSettings?.model || "gemini-2.0-flash",
             baseUrl: aiSettings?.baseUrl,
-          }),
-        });
-        if (resp.ok) {
-          const data = (await resp.json()) as {
-            ok?: boolean;
-            mapping?: Record<string, string>;
-            provider?: string;
-            model?: string;
-          };
-          if (data.ok && data.mapping && Object.keys(data.mapping).length > 0) {
-            const applied = await applyFieldMapToChromeTab(data.mapping);
-            if (applied.ok && applied.filledCount > 0) {
-              aiFilledCount = applied.filledCount;
-              totalFilled += applied.filledCount;
-              mergedFields.push(...applied.filledFields);
-              aiProvider = data.provider || data.model || "AI";
+            systemInstruction:
+              "You are a precise form-autofill assistant. Output ONLY a raw JSON object mapping field ids to grounded string values from Saved User Facts. No markdown fences, no commentary.",
+            userPrompt: [
+              `Active Form Mode: ${persona || "ALL"}`,
+              `Website URL: ${inspected.tabUrl || primary.tabUrl || ""}`,
+              `Saved User Facts:\n${profileSummary}`,
+              `Unfilled Form Fields (JSON):\n${JSON.stringify(trimmedFields, null, 2)}`,
+              `Return ONLY a JSON object mapping field "id" strings to exact values from Saved User Facts.`,
+            ].join("\n\n"),
+          });
+          const match = direct.text.match(/\{[\s\S]*\}/);
+          if (match) {
+            mappedObj = JSON.parse(match[0]) as Record<string, string>;
+            usedProvider = direct.providerLabel;
+          }
+        } else {
+          const resp = await fetch(resolveApiUrl("/api/ai/autofill-map"), {
+            method: "POST",
+            headers: buildByokRequestHeaders(aiSettings?.engine, aiSettings?.baseUrl),
+            body: JSON.stringify({
+              fields: trimmedFields,
+              profileSummary,
+              persona: persona || "ALL",
+              pageUrl: inspected.tabUrl || primary.tabUrl || "",
+              engine: aiSettings?.engine,
+              model: aiSettings?.model,
+              baseUrl: aiSettings?.baseUrl,
+            }),
+          });
+          if (resp.ok) {
+            const data = (await resp.json()) as {
+              ok?: boolean;
+              mapping?: Record<string, string>;
+              provider?: string;
+              model?: string;
+            };
+            if (data.ok && data.mapping) {
+              mappedObj = data.mapping;
+              usedProvider = data.provider || data.model || "AI";
             }
+          }
+        }
+
+        if (mappedObj && Object.keys(mappedObj).length > 0) {
+          const applied = await applyFieldMapToChromeTab(mappedObj);
+          if (applied.ok && applied.filledCount > 0) {
+            aiFilledCount = applied.filledCount;
+            totalFilled += applied.filledCount;
+            mergedFields.push(...applied.filledFields);
+            aiProvider = usedProvider;
           }
         }
       }

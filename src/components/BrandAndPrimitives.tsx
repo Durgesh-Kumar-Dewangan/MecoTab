@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import { Search, X } from "lucide-react";
 
-export const OFFICIAL_LOGO_PATH = "./assets/aistudio/Screenshot_20261218-105427_17fa56fa.png";
+export const OFFICIAL_LOGO_PATH = "./mecotab-logo.png";
 
 export const OrvionBrandMark: React.FC<{ onClick?: () => void; className?: string }> = ({
   onClick,
@@ -11,12 +11,12 @@ export const OrvionBrandMark: React.FC<{ onClick?: () => void; className?: strin
     <button
       type="button"
       onClick={onClick}
-      aria-label="ZaQDesk Home"
-      className={`shrink-0 inline-flex items-center justify-center rounded-xl overflow-hidden transition-opacity hover:opacity-85 cursor-pointer border border-[#E0E3E6] dark:border-[#2B313A] bg-[#111315] ${className}`}
+      aria-label="MecoTab Home"
+      className={`shrink-0 inline-flex items-center justify-center rounded-xl overflow-hidden transition-transform hover:scale-105 cursor-pointer border border-[#E0E3E6] dark:border-[#2B313A] bg-[#0E1014] shadow-sm ${className}`}
     >
       <img
         src={OFFICIAL_LOGO_PATH}
-        alt="Official Platform Logo"
+        alt="MecoTab Official Logo"
         className="w-8 h-8 object-cover"
       />
     </button>

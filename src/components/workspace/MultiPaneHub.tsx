@@ -1202,20 +1202,7 @@ const PlatformPaneCard: React.FC<{
             style={{ height: `${isFocused ? Math.max(460, viewHeight) : viewHeight}px` }}
             className="relative rounded-[18px] overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-white"
           >
-            {/* Subtle Floating Toggle Badge INSIDE viewport corner (stays tiny until toggled) */}
-            {!showViewControls && (
-              <button
-                type="button"
-                onClick={() => setShowViewControls(true)}
-                title="Resize website view & static tab size"
-                className="absolute top-2 right-2 z-20 inline-flex items-center gap-1 h-7 px-2 rounded-full bg-[#111315]/80 hover:bg-[#111315] text-white backdrop-blur-md border border-white/15 text-[10px] font-semibold cursor-pointer transition-opacity opacity-70 hover:opacity-100"
-              >
-                <ZoomIn className="w-3 h-3 text-[#C6F432]" />
-                {viewZoom !== 1 || viewWidthMode !== "auto" || viewHeight !== 330
-                  ? `${Math.round(viewZoom * 100)}%`
-                  : ""}
-              </button>
-            )}
+            {/* Zoom/resize controls open cleanly from the pane header sliders button (no floating badge overlapping website corners). */}
 
             {/* Collapsible Overlay Resize Controls INSIDE pane — zero layout shift! */}
             {showViewControls && (

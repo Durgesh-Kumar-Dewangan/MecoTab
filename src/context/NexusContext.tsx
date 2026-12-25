@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { recordActivity } from "../utils/activityHistory";
+import { buildByokRequestHeaders, hasByokKeyForEngine, runDirectByokCompletion } from "../utils/aiByokStore";
 import {
   AdapterMode,
   AiBillingTier,
@@ -2575,15 +2576,34 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { ok: true, message: msg };
     }
     if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+      if (hasByokKeyForEngine(store.settings.aiEngine)) {
+        const started = Date.now();
+        try {
+          const direct = await runDirectByokCompletion({
+            engine: store.settings.aiEngine,
+            model: store.settings.aiModel,
+            baseUrl: store.settings.aiCustomBaseUrl,
+            systemInstruction: "Respond briefly with OK.",
+            userPrompt: "Reply with OK.",
+          });
+          const msg = `${direct.providerLabel} verified (${direct.model} • ${Date.now() - started}ms)!`;
+          notifyStatus(msg);
+          return { ok: true, message: msg };
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : "BYOK connection failed";
+          notifyStatus(`AI check: ${errMsg}`);
+          return { ok: false, message: errMsg };
+        }
+      }
       const msg =
-        "Standalone MecoTab extension uses the Local Deterministic Engine offline. Set a local server.ts URL in Settings → AI & Theme to use live cloud AI keys.";
+        "Add a BYOK API key above to use live cloud AI directly, or use Local Deterministic Engine offline.";
       notifyStatus(msg);
-      return { ok: true, message: msg };
+      return { ok: false, message: msg };
     }
     try {
       const res = await fetch(resolveApiUrl("/api/ai/test"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildByokRequestHeaders(store.settings.aiEngine, store.settings.aiCustomBaseUrl),
         body: JSON.stringify({
           engine: store.settings.aiEngine,
           model: store.settings.aiModel,
@@ -4014,7 +4034,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         const res = await fetch(resolveApiUrl("/api/dev/run-folder"), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildByokRequestHeaders(store.settings.aiEngine, store.settings.aiCustomBaseUrl),
           body: JSON.stringify({
             folderName: folder.name,
             languageName: folder.languageName,
@@ -4167,7 +4187,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         const res = await fetch(resolveApiUrl("/api/jobs/discover"), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildByokRequestHeaders(),
           body: JSON.stringify({
             ...params,
             resumeText: store.profile.resumeText,
@@ -4230,7 +4250,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         const res = await fetch(resolveApiUrl("/api/company/intel"), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildByokRequestHeaders(),
           body: JSON.stringify({ companyName: cleanName, domainHint }),
         });
         const data = (await res.json()) as {
@@ -4873,7 +4893,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ].join("\n");
           const res = await fetch(resolveApiUrl("/api/ai/synthesize"), {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: buildByokRequestHeaders(store.settings.aiEngine, store.settings.aiCustomBaseUrl),
             body: JSON.stringify({
               prompt,
               engine: store.settings.aiEngine,

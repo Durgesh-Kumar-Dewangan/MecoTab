@@ -15,13 +15,21 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === "production";
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || !apiKey.trim()) return null;
+function getGeminiClient(overrideApiKey?: string): GoogleGenAI | null {
+  const apiKey = (overrideApiKey || process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) return null;
   return new GoogleGenAI({
-    apiKey: apiKey.trim(),
+    apiKey,
     httpOptions: { headers: { "User-Agent": "aistudio-build" } },
   });
+}
+
+function readByokHeaders(req: express.Request): { apiKey?: string; baseUrl?: string } {
+  const rawKey = req.header("x-byok-api-key");
+  const rawBase = req.header("x-byok-base-url");
+  const apiKey = typeof rawKey === "string" && rawKey.trim() ? rawKey.trim() : undefined;
+  const baseUrl = typeof rawBase === "string" && rawBase.trim() ? rawBase.trim() : undefined;
+  return { apiKey, baseUrl };
 }
 
 // Per-context isolated cookie jar: cookieContextId -> (originHost -> cookieName=value map)
@@ -253,6 +261,16 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: "4mb" }));
 
+  // Allow optional stateless BYOK headers from extension / web client
+  app.use("/api", (req, res, next) => {
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-byok-api-key, x-byok-base-url");
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   // Health check
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()) });
@@ -459,16 +477,18 @@ async function startServer() {
     engine?: string;
     model?: string;
     baseUrl?: string;
+    apiKeyOverride?: string;
     systemInstruction: string;
     userPrompt: string;
     lowLatency?: boolean;
   }): Promise<{ text: string; providerLabel: string; model: string }> {
     const engine = (params.engine || "GEMINI_SERVER") as ServerAiProvider;
+    const isByok = Boolean(params.apiKeyOverride?.trim());
 
     if (engine === "GROQ_SERVER") {
-      const apiKey = process.env.GROQ_API_KEY;
-      if (!apiKey || !apiKey.trim()) {
-        throw new Error("GROQ_API_KEY is not configured in server Secrets / .env.");
+      const apiKey = (params.apiKeyOverride || process.env.GROQ_API_KEY || "").trim();
+      if (!apiKey) {
+        throw new Error("GROQ_API_KEY is not set. Add your Groq BYOK key in Settings → AI Provider.");
       }
       const model = (params.model || "llama-3.3-70b-versatile").trim();
       const text = await callOpenAiCompatibleChat({
@@ -479,13 +499,13 @@ async function startServer() {
         userPrompt: params.userPrompt,
         providerLabel: "Groq",
       });
-      return { text, providerLabel: "Groq", model };
+      return { text, providerLabel: isByok ? "Groq (BYOK)" : "Groq", model };
     }
 
     if (engine === "OPENAI_SERVER") {
-      const apiKey = process.env.OPENAI_API_KEY;
-      if (!apiKey || !apiKey.trim()) {
-        throw new Error("OPENAI_API_KEY is not configured in server Secrets / .env.");
+      const apiKey = (params.apiKeyOverride || process.env.OPENAI_API_KEY || "").trim();
+      if (!apiKey) {
+        throw new Error("OPENAI_API_KEY is not set. Add your OpenAI BYOK key in Settings → AI Provider.");
       }
       const model = (params.model || "gpt-4o-mini").trim();
       const text = await callOpenAiCompatibleChat({
@@ -496,12 +516,12 @@ async function startServer() {
         userPrompt: params.userPrompt,
         providerLabel: "OpenAI",
       });
-      return { text, providerLabel: "OpenAI", model };
+      return { text, providerLabel: isByok ? "OpenAI (BYOK)" : "OpenAI", model };
     }
 
     if (engine === "CUSTOM_COMPAT_SERVER") {
       const resolvedBase = normalizeCustomAiBaseUrl(params.baseUrl);
-      const apiKey = process.env.CUSTOM_AI_API_KEY;
+      const apiKey = (params.apiKeyOverride || process.env.CUSTOM_AI_API_KEY || "").trim() || undefined;
       const model = (params.model || "llama3.2").trim();
       const text = await callOpenAiCompatibleChat({
         baseUrl: resolvedBase,
@@ -511,13 +531,13 @@ async function startServer() {
         userPrompt: params.userPrompt,
         providerLabel: "Custom OpenAI-Compatible",
       });
-      return { text, providerLabel: "Custom AI", model };
+      return { text, providerLabel: isByok ? "Custom AI (BYOK)" : "Custom AI", model };
     }
 
     // Default: Google Gemini via @google/genai Interactions API
-    const ai = getGeminiClient();
+    const ai = getGeminiClient(params.apiKeyOverride);
     if (!ai) {
-      throw new Error("GEMINI_API_KEY is not configured in server Secrets / .env.");
+      throw new Error("GEMINI_API_KEY is not set. Add your Gemini BYOK key in Settings → AI Provider.");
     }
     const requestedModel = (params.model || "gemini-4-hydrogen").trim();
     const model = ALLOWED_GEMINI_MODELS.has(requestedModel)
@@ -536,7 +556,7 @@ async function startServer() {
     if (!text) {
       throw new Error("Empty response returned from Gemini.");
     }
-    return { text, providerLabel: "Google Gemini", model };
+    return { text, providerLabel: isByok ? "Google Gemini (BYOK)" : "Google Gemini", model };
   }
 
   // Expose ONLY boolean secret readiness flags (never actual keys)
@@ -564,10 +584,12 @@ async function startServer() {
     }
 
     try {
+      const byok = readByokHeaders(req);
       const result = await runMultiProviderCompletion({
         engine,
         model,
-        baseUrl,
+        baseUrl: byok.baseUrl || baseUrl,
+        apiKeyOverride: byok.apiKey,
         systemInstruction:
           "You are an executive technical career strategist. Draft crisp, high-signal 110-word tailored cover notes grounded strictly in the candidate's provided proof and stack. Return plain text only.",
         userPrompt: prompt.trim(),
@@ -576,7 +598,7 @@ async function startServer() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "AI synthesis failed";
       console.error("[/api/ai/synthesize]", message);
-      const isMissingKey = message.includes("is not configured");
+      const isMissingKey = message.includes("is not set") || message.includes("is not configured");
       res.status(isMissingKey ? 503 : 502).json({
         error: message,
         fallbackRecommended: true,
@@ -614,10 +636,12 @@ async function startServer() {
       .join("\n\n");
 
     try {
+      const byok = readByokHeaders(req);
       const result = await runMultiProviderCompletion({
         engine,
         model,
-        baseUrl,
+        baseUrl: byok.baseUrl || baseUrl,
+        apiKeyOverride: byok.apiKey,
         systemInstruction:
           "You help a job applicant autofill web forms accurately. Answer the question clearly and concisely using only facts from the provided Candidate Profile, Selected Saved Columns, and Resume Context. Do not invent credentials. Return plain text ready to paste into a form field.",
         userPrompt: combinedInput,
@@ -626,7 +650,7 @@ async function startServer() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "AI answer generation failed";
       console.error("[/api/ai/answer]", message);
-      const isMissingKey = message.includes("is not configured");
+      const isMissingKey = message.includes("is not set") || message.includes("is not configured");
       res.status(isMissingKey ? 503 : 502).json({
         error: message,
         fallbackRecommended: true,
@@ -682,10 +706,12 @@ async function startServer() {
       .join("\n\n");
 
     try {
+      const byok = readByokHeaders(req);
       const result = await runMultiProviderCompletion({
         engine,
         model,
-        baseUrl,
+        baseUrl: byok.baseUrl || baseUrl,
+        apiKeyOverride: byok.apiKey,
         systemInstruction:
           "You are a precise form-autofill assistant. Output ONLY a raw JSON object mapping field ids to grounded string values from Saved User Facts. No markdown fences, no commentary.",
         userPrompt,
@@ -711,7 +737,7 @@ async function startServer() {
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "AI autofill mapping failed";
-      const isMissingKey = message.includes("is not configured");
+      const isMissingKey = message.includes("is not set") || message.includes("is not configured");
       res.status(isMissingKey ? 503 : 502).json({
         ok: false,
         error: message,
@@ -729,10 +755,12 @@ async function startServer() {
     };
     const started = Date.now();
     try {
+      const byok = readByokHeaders(req);
       const result = await runMultiProviderCompletion({
         engine,
         model,
-        baseUrl,
+        baseUrl: byok.baseUrl || baseUrl,
+        apiKeyOverride: byok.apiKey,
         systemInstruction: "Respond briefly with OK.",
         userPrompt: "Reply with OK.",
         lowLatency: true,
@@ -746,7 +774,7 @@ async function startServer() {
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Connection test failed";
-      const isMissingKey = message.includes("is not configured");
+      const isMissingKey = message.includes("is not set") || message.includes("is not configured");
       res.status(isMissingKey ? 503 : 502).json({ ok: false, error: message });
     }
   });
@@ -986,10 +1014,12 @@ async function startServer() {
         .join("\n\n");
 
       try {
+        const byok = readByokHeaders(req);
         const aiResult = await runMultiProviderCompletion({
           engine: engine && engine !== "OFFLINE_HEURISTIC" ? engine : "GEMINI_SERVER",
           model,
-          baseUrl,
+          baseUrl: byok.baseUrl || baseUrl,
+          apiKeyOverride: byok.apiKey,
           lowLatency: true,
           systemInstruction:
             "You are an automated hidden browser runtime compiler. Given source files from a developer folder (HTML/CSS/JS/React/TypeScript/Python/C++/Kotlin/SQL/etc.), generate a SINGLE self-contained, immediately runnable HTML5 document (with inline <style> and <script>) that runs or interactively simulates the application right inside the browser. If web/UI code is present, render and run the live interactive UI cleanly. If CLI/algorithm/backend code is present, display an interactive runner UI with editable sample inputs, live execution output (including any captured stdout shown), and visual explanation. Return ONLY the complete HTML document starting with <!doctype html>.",
@@ -1266,7 +1296,8 @@ async function startServer() {
     };
 
     const queryKw = keyword.trim() || headline.trim() || "Software Engineer";
-    const ai = getGeminiClient();
+    const byok = readByokHeaders(req);
+    const ai = getGeminiClient(byok.apiKey);
 
     if (ai) {
       try {
@@ -1393,7 +1424,8 @@ async function startServer() {
       .replace(/^https?:\/\//i, "")
       .replace(/^www\./i, "")
       .split("/")[0];
-    const ai = getGeminiClient();
+    const byok = readByokHeaders(req);
+    const ai = getGeminiClient(byok.apiKey);
 
     if (ai) {
       try {
