@@ -4,6 +4,8 @@ import {
   BookOpen,
   Columns2,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Folder,
   GitBranch,
@@ -13,6 +15,8 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  PanelTopClose,
+  PanelTopOpen,
   Pencil,
   Plus,
   RotateCcw,
@@ -94,6 +98,145 @@ export const MultiPaneHub: React.FC = () => {
   } = useNexus();
 
   const [subTab, setSubTab] = useState(0); // 0 Panes, 1 Autofill, 2 Pipeline, 3 Social, 4 Today, 5 Power
+  const PANEL_OPTIONS = ["Panes", "Autofill", "Pipeline", "Social", "Today", "Power"] as const;
+  const [showVisibilityManager, setShowVisibilityManager] = useState(false);
+  const visibilityMenuRef = useRef<HTMLDivElement | null>(null);
+  const [visibilityPrefs, setVisibilityPrefs] = useState<{
+    hidePanelsBar: boolean;
+    hiddenPanels: number[];
+    hideBrowserTabsStrip: boolean;
+    hiddenBrowserTabIds: string[];
+  }>(() => {
+    try {
+      const raw = localStorage.getItem("mecotab_workspace_visibility_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<{
+          hidePanelsBar: boolean;
+          hiddenPanels: number[];
+          hideBrowserTabsStrip: boolean;
+          hiddenBrowserTabIds: string[];
+        }>;
+        const hiddenPanels = Array.isArray(parsed.hiddenPanels)
+          ? parsed.hiddenPanels.filter((n) => typeof n === "number" && n >= 0 && n < 6)
+          : [];
+        return {
+          hidePanelsBar: Boolean(parsed.hidePanelsBar),
+          hiddenPanels: hiddenPanels.length >= 6 ? [] : hiddenPanels,
+          hideBrowserTabsStrip: Boolean(parsed.hideBrowserTabsStrip),
+          hiddenBrowserTabIds: Array.isArray(parsed.hiddenBrowserTabIds)
+            ? parsed.hiddenBrowserTabIds.filter((s) => typeof s === "string")
+            : [],
+        };
+      }
+    } catch {
+      // ignore corrupted local preference
+    }
+    return {
+      hidePanelsBar: false,
+      hiddenPanels: [],
+      hideBrowserTabsStrip: false,
+      hiddenBrowserTabIds: [],
+    };
+  });
+
+  const persistVisibility = (next: {
+    hidePanelsBar: boolean;
+    hiddenPanels: number[];
+    hideBrowserTabsStrip: boolean;
+    hiddenBrowserTabIds: string[];
+  }) => {
+    setVisibilityPrefs(next);
+    try {
+      localStorage.setItem("mecotab_workspace_visibility_v1", JSON.stringify(next));
+    } catch {
+      // ignore quota error
+    }
+  };
+
+  useEffect(() => {
+    if (!showVisibilityManager) return;
+    const onDown = (e: MouseEvent) => {
+      if (visibilityMenuRef.current && !visibilityMenuRef.current.contains(e.target as Node)) {
+        setShowVisibilityManager(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowVisibilityManager(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [showVisibilityManager]);
+
+  const visiblePanelIndices = useMemo(() => {
+    const indices = PANEL_OPTIONS.map((_, i) => i).filter(
+      (i) => !visibilityPrefs.hiddenPanels.includes(i)
+    );
+    return indices.length > 0 ? indices : [0];
+  }, [visibilityPrefs.hiddenPanels]);
+
+  useEffect(() => {
+    if (!visiblePanelIndices.includes(subTab)) {
+      setSubTab(visiblePanelIndices[0]);
+    }
+  }, [visiblePanelIndices, subTab]);
+
+  const togglePanelVisible = (panelIndex: number) => {
+    const isHidden = visibilityPrefs.hiddenPanels.includes(panelIndex);
+    if (!isHidden && visiblePanelIndices.length <= 1) {
+      notifyStatus("At least one workspace panel must stay visible.");
+      return;
+    }
+    const nextHidden = isHidden
+      ? visibilityPrefs.hiddenPanels.filter((i) => i !== panelIndex)
+      : [...visibilityPrefs.hiddenPanels, panelIndex];
+    persistVisibility({ ...visibilityPrefs, hiddenPanels: nextHidden });
+  };
+
+  const hideBrowserTabCard = (tabId: string) => {
+    if (visibilityPrefs.hiddenBrowserTabIds.includes(tabId)) return;
+    persistVisibility({
+      ...visibilityPrefs,
+      hiddenBrowserTabIds: [...visibilityPrefs.hiddenBrowserTabIds, tabId],
+    });
+  };
+
+  const restoreBrowserTabCard = (tabId: string) => {
+    persistVisibility({
+      ...visibilityPrefs,
+      hiddenBrowserTabIds: visibilityPrefs.hiddenBrowserTabIds.filter((id) => id !== tabId),
+    });
+  };
+
+  const visibleBrowserTabs = useMemo(
+    () => browserTabs.filter((t) => !visibilityPrefs.hiddenBrowserTabIds.includes(t.id)),
+    [browserTabs, visibilityPrefs.hiddenBrowserTabIds]
+  );
+
+  const hiddenBrowserTabs = useMemo(
+    () => browserTabs.filter((t) => visibilityPrefs.hiddenBrowserTabIds.includes(t.id)),
+    [browserTabs, visibilityPrefs.hiddenBrowserTabIds]
+  );
+
+  const totalHiddenCount =
+    (visibilityPrefs.hidePanelsBar ? 1 : 0) +
+    visibilityPrefs.hiddenPanels.length +
+    (visibilityPrefs.hideBrowserTabsStrip && browserTabs.length > 0 ? 1 : 0) +
+    hiddenBrowserTabs.length;
+
+  const resetAllVisibility = () => {
+    persistVisibility({
+      hidePanelsBar: false,
+      hiddenPanels: [],
+      hideBrowserTabsStrip: false,
+      hiddenBrowserTabIds: [],
+    });
+    notifyStatus("All workspace panels and open browser tabs restored.");
+  };
+
   const [showSearchInput, setShowSearchInput] = useState(false);
   const [showPresetDrawer, setShowPresetDrawer] = useState(false);
   const [newPresetName, setNewPresetName] = useState("");
@@ -352,69 +495,415 @@ export const MultiPaneHub: React.FC = () => {
         </GeminiCard>
       )}
 
-      <GeminiSegmentedBar
-        options={["Panes", "Autofill", "Pipeline", "Social", "Today", "Power"]}
-        selectedIndex={subTab}
-        onSelect={setSubTab}
-      />
+      {/* Workspace Panels Bar + Independent Hide & Manage Controls */}
+      <div className="flex items-center gap-2">
+        {!visibilityPrefs.hidePanelsBar ? (
+          <div className="flex-1 min-w-0">
+            <GeminiSegmentedBar
+              options={visiblePanelIndices.map((idx) => PANEL_OPTIONS[idx])}
+              selectedIndex={Math.max(0, visiblePanelIndices.indexOf(subTab))}
+              onSelect={(pos) => setSubTab(visiblePanelIndices[pos] ?? 0)}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 min-w-0 flex items-center gap-2 rounded-full bg-white/70 dark:bg-[#16191D]/70 border border-dashed border-[#CBD5E1] dark:border-[#2B313A] px-3.5 py-2">
+            <span className="text-[12px] font-medium text-[#757B82] dark:text-[#98A0AA] truncate">
+              Panels bar hidden • Active: <strong className="text-[#111315] dark:text-[#F3F5F7]">{PANEL_OPTIONS[subTab]}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => persistVisibility({ ...visibilityPrefs, hidePanelsBar: false })}
+              className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#111315] text-[#C6F432] dark:bg-[#C6F432] dark:text-[#111315] px-2.5 py-1 text-[11px] font-semibold cursor-pointer shrink-0"
+            >
+              <Eye className="w-3 h-3" />
+              Show Panels
+            </button>
+          </div>
+        )}
+
+        {/* Quick Hide/Show All Open Browser Tabs Icon */}
+        {browserTabs.length > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              persistVisibility({
+                ...visibilityPrefs,
+                hideBrowserTabsStrip: !visibilityPrefs.hideBrowserTabsStrip,
+              })
+            }
+            title={
+              visibilityPrefs.hideBrowserTabsStrip
+                ? `Show open browser tabs (${browserTabs.length})`
+                : `Hide all open browser tabs (${browserTabs.length})`
+            }
+            aria-label={
+              visibilityPrefs.hideBrowserTabsStrip
+                ? "Show all open browser tabs"
+                : "Hide all open browser tabs"
+            }
+            className={`shrink-0 h-10 w-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+              visibilityPrefs.hideBrowserTabsStrip
+                ? "bg-[#111315] text-[#C6F432] border-[#C6F432] dark:bg-[#C6F432] dark:text-[#111315]"
+                : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A] text-[#757B82] dark:text-[#98A0AA] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:border-[#C6F432]"
+            }`}
+          >
+            {visibilityPrefs.hideBrowserTabsStrip ? (
+              <PanelTopOpen className="w-4 h-4" />
+            ) : (
+              <PanelTopClose className="w-4 h-4" />
+            )}
+          </button>
+        )}
+
+        {/* Separate Hide Panels Bar Icon */}
+        {!visibilityPrefs.hidePanelsBar && (
+          <button
+            type="button"
+            onClick={() => persistVisibility({ ...visibilityPrefs, hidePanelsBar: true })}
+            title="Hide panels bar (Panes / Autofill / Pipeline / Social / Today / Power)"
+            aria-label="Hide panels bar"
+            className="shrink-0 h-10 w-10 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] text-[#757B82] dark:text-[#98A0AA] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:border-[#C6F432] flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <EyeOff className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Manage Hidden Tabs & Panels Space / Popover */}
+        <div ref={visibilityMenuRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowVisibilityManager((v) => !v)}
+            title="Manage hidden browser tabs & workspace panels"
+            aria-label="Manage hidden browser tabs and workspace panels"
+            className={`inline-flex items-center gap-1.5 h-10 px-3 rounded-full border text-[12px] font-semibold transition-colors cursor-pointer ${
+              showVisibilityManager || totalHiddenCount > 0
+                ? "bg-[#111315] text-white border-[#C6F432] dark:bg-[#16191D] dark:text-[#C6F432]"
+                : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A] text-[#111315] dark:text-[#F3F5F7] hover:border-[#C6F432]"
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Manage</span>
+            {totalHiddenCount > 0 && (
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#C6F432] text-[#111315] text-[10px] font-bold flex items-center justify-center tabular-nums">
+                {totalHiddenCount}
+              </span>
+            )}
+          </button>
+
+          {showVisibilityManager && (
+            <div className="absolute right-0 mt-2 z-40 w-[300px] sm:w-[320px] rounded-2xl bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] shadow-2xl p-3.5 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[13px] font-bold text-[#111315] dark:text-[#F3F5F7]">
+                    Tabs &amp; Panels Manager
+                  </p>
+                  <p className="text-[11px] text-[#757B82] dark:text-[#98A0AA]">
+                    Hide or restore open browser tabs &amp; panels
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowVisibilityManager(false)}
+                  aria-label="Close manager"
+                  className="w-7 h-7 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center text-[#757B82] hover:text-[#111315] dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Strip Master Toggles */}
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#757B82] dark:text-[#98A0AA]">
+                  Quick Hide / Show Strips
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    persistVisibility({
+                      ...visibilityPrefs,
+                      hideBrowserTabsStrip: !visibilityPrefs.hideBrowserTabsStrip,
+                    })
+                  }
+                  className="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 bg-[#F6F7F7] dark:bg-[#1D2126] border border-[#E0E3E6] dark:border-[#2B313A] text-[12px] font-medium text-[#111315] dark:text-[#F3F5F7] hover:border-[#C6F432] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    {visibilityPrefs.hideBrowserTabsStrip ? (
+                      <EyeOff className="w-3.5 h-3.5 text-[#757B82]" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5 text-[#65A30D] dark:text-[#C6F432]" />
+                    )}
+                    Open Browser Tabs ({browserTabs.length})
+                  </span>
+                  <span className="text-[10px] font-bold uppercase text-[#757B82] dark:text-[#C6F432]">
+                    {visibilityPrefs.hideBrowserTabsStrip ? "Hidden" : "Shown"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    persistVisibility({
+                      ...visibilityPrefs,
+                      hidePanelsBar: !visibilityPrefs.hidePanelsBar,
+                    })
+                  }
+                  className="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 bg-[#F6F7F7] dark:bg-[#1D2126] border border-[#E0E3E6] dark:border-[#2B313A] text-[12px] font-medium text-[#111315] dark:text-[#F3F5F7] hover:border-[#C6F432] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    {visibilityPrefs.hidePanelsBar ? (
+                      <EyeOff className="w-3.5 h-3.5 text-[#757B82]" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5 text-[#65A30D] dark:text-[#C6F432]" />
+                    )}
+                    Workspace Panels Bar
+                  </span>
+                  <span className="text-[10px] font-bold uppercase text-[#757B82] dark:text-[#C6F432]">
+                    {visibilityPrefs.hidePanelsBar ? "Hidden" : "Shown"}
+                  </span>
+                </button>
+              </div>
+
+              {/* Separate Individual Panel Toggles */}
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#757B82] dark:text-[#98A0AA]">
+                  Individual Panels
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PANEL_OPTIONS.map((label, idx) => {
+                    const isHidden = visibilityPrefs.hiddenPanels.includes(idx);
+                    return (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => togglePanelVisible(idx)}
+                        className={`flex items-center justify-between gap-1.5 rounded-xl px-2.5 py-1.5 border text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                          isHidden
+                            ? "bg-[#F6F7F7] dark:bg-[#111315] border-dashed border-[#CBD5E1] dark:border-[#2B313A] text-[#757B82] line-through"
+                            : "bg-white dark:bg-[#1D2126] border-[#E0E3E6] dark:border-[#2B313A] text-[#111315] dark:text-[#F3F5F7] hover:border-[#C6F432]"
+                        }`}
+                      >
+                        <span className="truncate">{label}</span>
+                        {isHidden ? (
+                          <EyeOff className="w-3 h-3 shrink-0" />
+                        ) : (
+                          <Eye className="w-3 h-3 shrink-0 text-[#65A30D] dark:text-[#C6F432]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Individually Hidden Open Browser Tabs */}
+              {hiddenBrowserTabs.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#757B82] dark:text-[#98A0AA]">
+                    Hidden Open Tabs ({hiddenBrowserTabs.length})
+                  </p>
+                  <div className="max-h-[120px] overflow-y-auto space-y-1 pr-0.5">
+                    {hiddenBrowserTabs.map((tab) => (
+                      <div
+                        key={tab.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F7F7] dark:bg-[#1D2126] px-2.5 py-1.5 border border-[#E0E3E6] dark:border-[#2B313A]"
+                      >
+                        <span className="text-[11.5px] font-medium text-[#111315] dark:text-[#F3F5F7] truncate">
+                          {tab.title}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => restoreBrowserTabCard(tab.id)}
+                            title={`Restore ${tab.title}`}
+                            className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] px-2 py-0.5 text-[10px] font-semibold text-[#111315] dark:text-[#C6F432] cursor-pointer"
+                          >
+                            <RotateCcw className="w-2.5 h-2.5" />
+                            Show
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              restoreBrowserTabCard(tab.id);
+                              closeInAppTab(tab.id);
+                            }}
+                            title={`Close ${tab.title}`}
+                            className="p-0.5 text-[#757B82] hover:text-[#DC2626] cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Hidden Platform Panes shortcut */}
+              {disabledPlatforms.length > 0 && (
+                <div className="text-[11px] text-[#757B82] dark:text-[#98A0AA] pt-1 border-t border-[#E0E3E6] dark:border-[#2B313A]">
+                  {disabledPlatforms.length} platform pane{disabledPlatforms.length > 1 ? "s" : ""} hidden below in Panes.
+                </div>
+              )}
+
+              {totalHiddenCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAllVisibility}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#C6F432] text-[#111315] py-2 text-[12px] font-bold hover:bg-[#D7FA66] transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Show All Tabs &amp; Panels
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
 
       {subTab === 0 && (
         <div className="space-y-4">
-          {/* Recent Tabs Visual Card Strip matching Screenshot 2 */}
-          {browserTabs.length > 0 && (
-            <div className="flex gap-3 overflow-x-auto pb-1">
-              {browserTabs.map((tab, idx) => {
-                const isLimeBadge = idx === 0;
-                return (
-                  <div
-                    key={tab.id}
-                    onClick={() => switchToRecentTab(tab.id)}
-                    className="shrink-0 w-[210px] rounded-[18px] overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] cursor-pointer hover:border-[#C6F432] transition-colors"
+          {/* Open Browser Tabs Strip (individually hideable & bulk-hideable) */}
+          {browserTabs.length > 0 && !visibilityPrefs.hideBrowserTabsStrip && visibleBrowserTabs.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="flex items-center gap-2 text-[11px] font-semibold text-[#757B82] dark:text-[#98A0AA]">
+                  <span>
+                    Open Browser Tabs ({visibleBrowserTabs.length}
+                    {hiddenBrowserTabs.length > 0 ? ` • ${hiddenBrowserTabs.length} hidden` : ""})
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {hiddenBrowserTabs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        persistVisibility({ ...visibilityPrefs, hiddenBrowserTabIds: [] })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#111315] dark:text-[#C6F432] hover:border-[#C6F432] cursor-pointer"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      Restore Hidden ({hiddenBrowserTabs.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      persistVisibility({ ...visibilityPrefs, hideBrowserTabsStrip: true })
+                    }
+                    title="Hide all open browser tabs"
+                    className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#757B82] dark:text-[#98A0AA] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:border-[#C6F432] cursor-pointer"
                   >
-                    {/* Mini Website Preview Thumbnail */}
-                    <div className="relative h-[88px] w-full bg-[#F6F7F7] dark:bg-[#1D2126] overflow-hidden border-b border-[#E0E3E6] dark:border-[#2B313A]">
-                      <iframe
-                        src={getEmbedUrl(tab.url, tab.cookieContextId)}
-                        title={`Preview ${tab.title}`}
-                        loading="lazy"
-                        tabIndex={-1}
-                        className="pointer-events-none origin-top-left w-[420px] h-[240px] scale-50 border-0 bg-white"
-                      />
-                    </div>
-                    {/* Card Footer */}
-                    <div className="p-2.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <GeminiMonogramBadge
-                          initials={tab.sourcePlatform.slice(0, 2) || "WB"}
-                          lime={isLimeBadge}
-                          sizeClass="w-8 h-8"
+                    <EyeOff className="w-3 h-3" />
+                    Hide All Tabs
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex gap-3 overflow-x-auto pb-1">
+                {visibleBrowserTabs.map((tab, idx) => {
+                  const isLimeBadge = idx === 0;
+                  return (
+                    <div
+                      key={tab.id}
+                      onClick={() => switchToRecentTab(tab.id)}
+                      className="shrink-0 w-[210px] rounded-[18px] overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-white dark:bg-[#16191D] cursor-pointer hover:border-[#C6F432] transition-colors"
+                    >
+                      {/* Mini Website Preview Thumbnail */}
+                      <div className="relative h-[88px] w-full bg-[#F6F7F7] dark:bg-[#1D2126] overflow-hidden border-b border-[#E0E3E6] dark:border-[#2B313A]">
+                        <iframe
+                          src={getEmbedUrl(tab.url, tab.cookieContextId)}
+                          title={`Preview ${tab.title}`}
+                          loading="lazy"
+                          tabIndex={-1}
+                          className="pointer-events-none origin-top-left w-[420px] h-[240px] scale-50 border-0 bg-white"
                         />
-                        <div className="min-w-0">
-                          <p className="text-[12px] font-semibold text-[#111315] dark:text-[#F3F5F7] truncate">
-                            {tab.title}
-                          </p>
-                          <p className="text-[10px] text-[#757B82] dark:text-[#98A0AA] truncate">
-                            {tab.sourcePlatform}
-                          </p>
+                      </div>
+                      {/* Card Footer */}
+                      <div className="p-2.5 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <GeminiMonogramBadge
+                            initials={tab.sourcePlatform.slice(0, 2) || "WB"}
+                            lime={isLimeBadge}
+                            sizeClass="w-8 h-8"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-[12px] font-semibold text-[#111315] dark:text-[#F3F5F7] truncate">
+                              {tab.title}
+                            </p>
+                            <p className="text-[10px] text-[#757B82] dark:text-[#98A0AA] truncate">
+                              {tab.sourcePlatform}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            aria-label={`Hide ${tab.title}`}
+                            title={`Hide ${tab.title} (keep open)`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              hideBrowserTabCard(tab.id);
+                            }}
+                            className="w-6 h-6 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center text-[#757B82] hover:text-[#111315] dark:hover:text-[#C6F432] cursor-pointer"
+                          >
+                            <EyeOff className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Close ${tab.title}`}
+                            title={`Close ${tab.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              closeInAppTab(tab.id);
+                            }}
+                            className="w-6 h-6 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center text-[#757B82] hover:text-[#DC2626] cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={`Close ${tab.title}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          closeInAppTab(tab.id);
-                        }}
-                        className="w-6 h-6 rounded-full border border-[#E0E3E6] dark:border-[#2B313A] flex items-center justify-center text-[#757B82] hover:text-[#DC2626] shrink-0 cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
+
+          {/* Compact Restore Strip when open browser tabs are hidden */}
+          {browserTabs.length > 0 &&
+            (visibilityPrefs.hideBrowserTabsStrip || visibleBrowserTabs.length === 0) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F6F7F7] dark:bg-[#1D2126] border border-dashed border-[#CBD5E1] dark:border-[#2B313A] px-3.5 py-2">
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#757B82] dark:text-[#98A0AA]">
+                  <EyeOff className="w-3.5 h-3.5" />
+                  {visibilityPrefs.hideBrowserTabsStrip
+                    ? `All ${browserTabs.length} open browser tab${browserTabs.length > 1 ? "s" : ""} hidden`
+                    : `${hiddenBrowserTabs.length} hidden browser tab${hiddenBrowserTabs.length > 1 ? "s" : ""}`}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      persistVisibility({
+                        ...visibilityPrefs,
+                        hideBrowserTabsStrip: false,
+                        hiddenBrowserTabIds: [],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] text-[11px] font-semibold text-[#111315] dark:text-[#C6F432] hover:border-[#C6F432] cursor-pointer"
+                  >
+                    <PanelTopOpen className="w-3 h-3" />
+                    Show Open Tabs ({browserTabs.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowVisibilityManager(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] text-[11px] font-medium text-[#757B82] dark:text-[#98A0AA] hover:text-[#111315] dark:hover:text-white cursor-pointer"
+                  >
+                    <SlidersHorizontal className="w-3 h-3" />
+                    Manage
+                  </button>
+                </div>
+              </div>
+            )}
 
           {disabledPlatforms.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#F6F7F7] dark:bg-[#1D2126] px-3.5 py-2">
