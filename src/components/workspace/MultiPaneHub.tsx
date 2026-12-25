@@ -506,19 +506,7 @@ export const MultiPaneHub: React.FC = () => {
             />
           </div>
         ) : (
-          <div className="flex-1 min-w-0 flex items-center gap-2 rounded-full bg-white/70 dark:bg-[#16191D]/70 border border-dashed border-[#CBD5E1] dark:border-[#2B313A] px-3.5 py-2">
-            <span className="text-[12px] font-medium text-[#757B82] dark:text-[#98A0AA] truncate">
-              Panels bar hidden • Active: <strong className="text-[#111315] dark:text-[#F3F5F7]">{PANEL_OPTIONS[subTab]}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => persistVisibility({ ...visibilityPrefs, hidePanelsBar: false })}
-              className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#111315] text-[#C6F432] dark:bg-[#C6F432] dark:text-[#111315] px-2.5 py-1 text-[11px] font-semibold cursor-pointer shrink-0"
-            >
-              <Eye className="w-3 h-3" />
-              Show Panels
-            </button>
-          </div>
+          <div className="flex-1" aria-hidden="true" />
         )}
 
         {/* Quick Hide/Show All Open Browser Tabs Icon */}
@@ -555,18 +543,33 @@ export const MultiPaneHub: React.FC = () => {
           </button>
         )}
 
-        {/* Separate Hide Panels Bar Icon */}
-        {!visibilityPrefs.hidePanelsBar && (
-          <button
-            type="button"
-            onClick={() => persistVisibility({ ...visibilityPrefs, hidePanelsBar: true })}
-            title="Hide panels bar (Panes / Autofill / Pipeline / Social / Today / Power)"
-            aria-label="Hide panels bar"
-            className="shrink-0 h-10 w-10 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] text-[#757B82] dark:text-[#98A0AA] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:border-[#C6F432] flex items-center justify-center transition-colors cursor-pointer"
-          >
+        {/* Separate Hide / Show Panels Bar Icon */}
+        <button
+          type="button"
+          onClick={() =>
+            persistVisibility({
+              ...visibilityPrefs,
+              hidePanelsBar: !visibilityPrefs.hidePanelsBar,
+            })
+          }
+          title={
+            visibilityPrefs.hidePanelsBar
+              ? `Show panels bar (Active: ${PANEL_OPTIONS[subTab]})`
+              : "Hide panels bar (Panes / Autofill / Pipeline / Social / Today / Power)"
+          }
+          aria-label={visibilityPrefs.hidePanelsBar ? "Show panels bar" : "Hide panels bar"}
+          className={`shrink-0 h-10 w-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+            visibilityPrefs.hidePanelsBar
+              ? "bg-[#111315] text-[#C6F432] border-[#C6F432] dark:bg-[#C6F432] dark:text-[#111315]"
+              : "bg-white dark:bg-[#16191D] border-[#E0E3E6] dark:border-[#2B313A] text-[#757B82] dark:text-[#98A0AA] hover:text-[#111315] dark:hover:text-[#F3F5F7] hover:border-[#C6F432]"
+          }`}
+        >
+          {visibilityPrefs.hidePanelsBar ? (
+            <Eye className="w-4 h-4" />
+          ) : (
             <EyeOff className="w-4 h-4" />
-          </button>
-        )}
+          )}
+        </button>
 
         {/* Manage Hidden Tabs & Panels Space / Popover */}
         <div ref={visibilityMenuRef} className="relative shrink-0">
@@ -867,43 +870,6 @@ export const MultiPaneHub: React.FC = () => {
               </div>
             </div>
           )}
-
-          {/* Compact Restore Strip when open browser tabs are hidden */}
-          {browserTabs.length > 0 &&
-            (visibilityPrefs.hideBrowserTabsStrip || visibleBrowserTabs.length === 0) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F6F7F7] dark:bg-[#1D2126] border border-dashed border-[#CBD5E1] dark:border-[#2B313A] px-3.5 py-2">
-                <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#757B82] dark:text-[#98A0AA]">
-                  <EyeOff className="w-3.5 h-3.5" />
-                  {visibilityPrefs.hideBrowserTabsStrip
-                    ? `All ${browserTabs.length} open browser tab${browserTabs.length > 1 ? "s" : ""} hidden`
-                    : `${hiddenBrowserTabs.length} hidden browser tab${hiddenBrowserTabs.length > 1 ? "s" : ""}`}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      persistVisibility({
-                        ...visibilityPrefs,
-                        hideBrowserTabsStrip: false,
-                        hiddenBrowserTabIds: [],
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] text-[11px] font-semibold text-[#111315] dark:text-[#C6F432] hover:border-[#C6F432] cursor-pointer"
-                  >
-                    <PanelTopOpen className="w-3 h-3" />
-                    Show Open Tabs ({browserTabs.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowVisibilityManager(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] text-[11px] font-medium text-[#757B82] dark:text-[#98A0AA] hover:text-[#111315] dark:hover:text-white cursor-pointer"
-                  >
-                    <SlidersHorizontal className="w-3 h-3" />
-                    Manage
-                  </button>
-                </div>
-              </div>
-            )}
 
           {disabledPlatforms.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#F6F7F7] dark:bg-[#1D2126] px-3.5 py-2">
