@@ -125,6 +125,30 @@ export const MultiPaneHub: React.FC = () => {
     }
     return { mode: "auto", cols: 2, equalHeight: true };
   });
+  const [staticCardWidthPx, setStaticCardWidthPx] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem("mecotab_pane_view_prefs");
+      const map = raw ? (JSON.parse(raw) as Record<string, { staticCardWidthPx?: number }>) : {};
+      const w = map.__default__?.staticCardWidthPx;
+      return typeof w === "number" && w >= 280 && w <= 900 ? w : 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    const onApplyAll = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ staticCardWidthPx?: number }>).detail;
+      if (detail && typeof detail.staticCardWidthPx === "number") {
+        setStaticCardWidthPx(
+          detail.staticCardWidthPx >= 280 && detail.staticCardWidthPx <= 900
+            ? detail.staticCardWidthPx
+            : 0
+        );
+      }
+    };
+    window.addEventListener("mecotab_pane_view_apply_all", onApplyAll);
+    return () => window.removeEventListener("mecotab_pane_view_apply_all", onApplyAll);
+  }, []);
   const updateGridPrefs = (
     patch: Partial<{ mode: "auto" | "fixed"; cols: number; equalHeight: boolean }>
   ) => {
@@ -575,7 +599,11 @@ export const MultiPaneHub: React.FC = () => {
             <div
               style={
                 !filter.focusedPlatformId && filter.splitPaneMode
-                  ? gridPrefs.mode === "auto"
+                  ? staticCardWidthPx > 0
+                    ? {
+                        gridTemplateColumns: `repeat(auto-fill, minmax(0, ${staticCardWidthPx}px))`,
+                      }
+                    : gridPrefs.mode === "auto"
                     ? {
                         gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))",
                       }
@@ -586,7 +614,9 @@ export const MultiPaneHub: React.FC = () => {
               }
               className={
                 filter.splitPaneMode && !filter.focusedPlatformId
-                  ? `grid gap-4 ${gridPrefs.equalHeight ? "items-stretch" : "items-start"}`
+                  ? `grid gap-4 ${staticCardWidthPx > 0 ? "justify-start" : ""} ${
+                      gridPrefs.equalHeight ? "items-stretch" : "items-start"
+                    }`
                   : "space-y-4"
               }
             >
@@ -889,7 +919,7 @@ const PlatformPaneCard: React.FC<{
   const [viewZoom, setViewZoom] = useState<number>(() => {
     try {
       const raw = localStorage.getItem("mecotab_pane_view_prefs");
-      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
+      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string; heightPx?: number; staticCardWidthPx?: number }>) : {};
       const saved = map[platform.id]?.zoom ?? map.__default__?.zoom;
       return typeof saved === "number" && saved >= 0.4 && saved <= 1.5 ? saved : 1;
     } catch {
@@ -899,13 +929,33 @@ const PlatformPaneCard: React.FC<{
   const [viewWidthMode, setViewWidthMode] = useState<"auto" | "desktop" | "tablet" | "mobile">(() => {
     try {
       const raw = localStorage.getItem("mecotab_pane_view_prefs");
-      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
+      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string; heightPx?: number; staticCardWidthPx?: number }>) : {};
       const saved = map[platform.id]?.widthMode ?? map.__default__?.widthMode;
       if (saved === "desktop" || saved === "tablet" || saved === "mobile") return saved;
     } catch {
       // default auto
     }
     return "auto";
+  });
+  const [viewHeight, setViewHeight] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem("mecotab_pane_view_prefs");
+      const map = raw ? (JSON.parse(raw) as Record<string, { heightPx?: number }>) : {};
+      const saved = map[platform.id]?.heightPx ?? map.__default__?.heightPx;
+      return typeof saved === "number" && saved >= 200 && saved <= 760 ? saved : 330;
+    } catch {
+      return 330;
+    }
+  });
+  const [cardWidthPref, setCardWidthPref] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem("mecotab_pane_view_prefs");
+      const map = raw ? (JSON.parse(raw) as Record<string, { staticCardWidthPx?: number }>) : {};
+      const saved = map.__default__?.staticCardWidthPx;
+      return typeof saved === "number" && saved >= 280 && saved <= 900 ? saved : 0;
+    } catch {
+      return 0;
+    }
   });
   const [detectedSignup, setDetectedSignup] = useState<{
     email?: string;
@@ -915,7 +965,14 @@ const PlatformPaneCard: React.FC<{
 
   useEffect(() => {
     const onApplyAll = (evt: Event) => {
-      const detail = (evt as CustomEvent<{ zoom?: number; widthMode?: "auto" | "desktop" | "tablet" | "mobile" }>).detail;
+      const detail = (
+        evt as CustomEvent<{
+          zoom?: number;
+          widthMode?: "auto" | "desktop" | "tablet" | "mobile";
+          heightPx?: number;
+          staticCardWidthPx?: number;
+        }>
+      ).detail;
       if (!detail) return;
       if (typeof detail.zoom === "number" && detail.zoom >= 0.4 && detail.zoom <= 1.5) {
         setViewZoom(detail.zoom);
@@ -928,33 +985,62 @@ const PlatformPaneCard: React.FC<{
       ) {
         setViewWidthMode(detail.widthMode);
       }
+      if (typeof detail.heightPx === "number" && detail.heightPx >= 200 && detail.heightPx <= 760) {
+        setViewHeight(detail.heightPx);
+      }
+      if (typeof detail.staticCardWidthPx === "number") {
+        setCardWidthPref(
+          detail.staticCardWidthPx >= 280 && detail.staticCardWidthPx <= 900
+            ? detail.staticCardWidthPx
+            : 0
+        );
+      }
     };
     window.addEventListener("mecotab_pane_view_apply_all", onApplyAll);
     return () => window.removeEventListener("mecotab_pane_view_apply_all", onApplyAll);
   }, []);
 
-  const persistPaneView = (nextZoom: number, nextWidth: "auto" | "desktop" | "tablet" | "mobile") => {
+  const persistPaneView = (
+    nextZoom: number,
+    nextWidth: "auto" | "desktop" | "tablet" | "mobile",
+    nextHeight: number = viewHeight
+  ) => {
     const clamped = Math.max(0.4, Math.min(1.5, Number(nextZoom.toFixed(2))));
+    const clampedH = Math.max(200, Math.min(760, Math.round(nextHeight)));
     setViewZoom(clamped);
     setViewWidthMode(nextWidth);
+    setViewHeight(clampedH);
     try {
       const raw = localStorage.getItem("mecotab_pane_view_prefs");
-      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
-      map[platform.id] = { zoom: clamped, widthMode: nextWidth };
+      const map = raw
+        ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string; heightPx?: number; staticCardWidthPx?: number }>)
+        : {};
+      map[platform.id] = { zoom: clamped, widthMode: nextWidth, heightPx: clampedH };
       localStorage.setItem("mecotab_pane_view_prefs", JSON.stringify(map));
     } catch {
       // ignore storage quota
     }
   };
 
-  const applyViewToAllTabs = () => {
+  const applyViewToAllTabs = (overrideCardWidth?: number) => {
     const clamped = Math.max(0.4, Math.min(1.5, Number(viewZoom.toFixed(2))));
+    const clampedH = Math.max(200, Math.min(760, Math.round(viewHeight)));
+    const nextCardW =
+      overrideCardWidth !== undefined ? overrideCardWidth : cardWidthPref;
+    setCardWidthPref(nextCardW);
     try {
       const raw = localStorage.getItem("mecotab_pane_view_prefs");
-      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
-      map.__default__ = { zoom: clamped, widthMode: viewWidthMode };
+      const map = raw
+        ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string; heightPx?: number; staticCardWidthPx?: number }>)
+        : {};
+      map.__default__ = {
+        zoom: clamped,
+        widthMode: viewWidthMode,
+        heightPx: clampedH,
+        staticCardWidthPx: nextCardW,
+      };
       for (const p of platforms) {
-        map[p.id] = { zoom: clamped, widthMode: viewWidthMode };
+        map[p.id] = { zoom: clamped, widthMode: viewWidthMode, heightPx: clampedH };
       }
       localStorage.setItem("mecotab_pane_view_prefs", JSON.stringify(map));
     } catch {
@@ -962,18 +1048,16 @@ const PlatformPaneCard: React.FC<{
     }
     window.dispatchEvent(
       new CustomEvent("mecotab_pane_view_apply_all", {
-        detail: { zoom: clamped, widthMode: viewWidthMode },
+        detail: {
+          zoom: clamped,
+          widthMode: viewWidthMode,
+          heightPx: clampedH,
+          staticCardWidthPx: nextCardW,
+        },
       })
     );
-    const widthLabel =
-      viewWidthMode === "desktop"
-        ? "1280px"
-        : viewWidthMode === "tablet"
-        ? "768px"
-        : viewWidthMode === "mobile"
-        ? "390px"
-        : "Auto";
-    onNotify(`Applied ${Math.round(clamped * 100)}% (${widthLabel}) zoom to all mini-tabs`);
+    const widthLabel = nextCardW > 0 ? `${nextCardW}px wide` : "Fluid width";
+    onNotify(`Locked ${Math.round(clamped * 100)}% zoom • ${clampedH}px tall • ${widthLabel} on all tabs`);
   };
 
   const livePreviewActive = platform.livePreviewEnabled ?? true;
@@ -1115,20 +1199,19 @@ const PlatformPaneCard: React.FC<{
       {livePreviewActive && (
         <div className="space-y-2">
           <div
-            className={`relative rounded-[18px] overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-white ${
-              isFocused ? "h-[460px]" : "h-[330px]"
-            }`}
+            style={{ height: `${isFocused ? Math.max(460, viewHeight) : viewHeight}px` }}
+            className="relative rounded-[18px] overflow-hidden border border-[#E0E3E6] dark:border-[#2B313A] bg-white"
           >
             {/* Subtle Floating Toggle Badge INSIDE viewport corner (stays tiny until toggled) */}
             {!showViewControls && (
               <button
                 type="button"
                 onClick={() => setShowViewControls(true)}
-                title="Resize website view inside this pane (keeps tab window size fixed)"
+                title="Resize website view & static tab size"
                 className="absolute top-2 right-2 z-20 inline-flex items-center gap-1 h-7 px-2 rounded-full bg-[#111315]/80 hover:bg-[#111315] text-white backdrop-blur-md border border-white/15 text-[10px] font-semibold cursor-pointer transition-opacity opacity-70 hover:opacity-100"
               >
                 <ZoomIn className="w-3 h-3 text-[#C6F432]" />
-                {viewZoom !== 1 || viewWidthMode !== "auto"
+                {viewZoom !== 1 || viewWidthMode !== "auto" || viewHeight !== 330
                   ? `${Math.round(viewZoom * 100)}%`
                   : ""}
               </button>
@@ -1136,11 +1219,11 @@ const PlatformPaneCard: React.FC<{
 
             {/* Collapsible Overlay Resize Controls INSIDE pane — zero layout shift! */}
             {showViewControls && (
-              <div className="absolute top-2 left-2 right-2 z-20 rounded-2xl bg-[#111315]/92 backdrop-blur-md border border-[#2B313A] px-3 py-2.5 text-white shadow-xl space-y-2">
+              <div className="absolute top-2 left-2 right-2 z-20 max-h-[calc(100%-16px)] overflow-y-auto rounded-2xl bg-[#111315]/94 backdrop-blur-md border border-[#2B313A] px-3 py-2.5 text-white shadow-xl space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold flex items-center gap-1.5">
                     <ZoomIn className="w-3.5 h-3.5 text-[#C6F432]" />
-                    Website View Scale
+                    <span>Website View &amp; Static Size</span>
                     <span className="text-[#C6F432] font-mono tabular-nums">
                       {Math.round(viewZoom * 100)}%
                     </span>
@@ -1148,17 +1231,19 @@ const PlatformPaneCard: React.FC<{
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={applyViewToAllTabs}
-                      title="Apply this zoom & viewport width to all mini-tabs"
-                      aria-label="Apply zoom to all mini-tabs"
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C6F432]/20 hover:bg-[#C6F432] text-[#C6F432] hover:text-[#111315] border border-[#C6F432]/35 text-[10px] font-semibold cursor-pointer transition-colors"
+                      onClick={() => applyViewToAllTabs()}
+                      title="Apply this exact zoom, height & card width to all mini-tabs"
+                      aria-label="Apply size and zoom to all mini-tabs"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C6F432] hover:bg-[#D5FA62] text-[#111315] text-[10px] font-bold cursor-pointer transition-colors"
                     >
                       <Grip className="w-3 h-3" />
                       <span>All</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => persistPaneView(1, "auto")}
+                      onClick={() => {
+                        persistPaneView(1, "auto", 330);
+                      }}
                       className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-medium cursor-pointer"
                     >
                       Reset
@@ -1174,11 +1259,12 @@ const PlatformPaneCard: React.FC<{
                   </div>
                 </div>
 
+                {/* Zoom Slider */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     aria-label="Zoom out website view"
-                    onClick={() => persistPaneView(viewZoom - 0.1, viewWidthMode)}
+                    onClick={() => persistPaneView(viewZoom - 0.1, viewWidthMode, viewHeight)}
                     className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <Minus className="w-3 h-3" />
@@ -1189,26 +1275,27 @@ const PlatformPaneCard: React.FC<{
                     max={150}
                     step={5}
                     value={Math.round(viewZoom * 100)}
-                    onChange={(e) => persistPaneView(Number(e.target.value) / 100, viewWidthMode)}
+                    onChange={(e) => persistPaneView(Number(e.target.value) / 100, viewWidthMode, viewHeight)}
                     className="flex-1 accent-[#C6F432] cursor-pointer"
                   />
                   <button
                     type="button"
                     aria-label="Zoom in website view"
-                    onClick={() => persistPaneView(viewZoom + 0.1, viewWidthMode)}
+                    onClick={() => persistPaneView(viewZoom + 0.1, viewWidthMode, viewHeight)}
                     className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
                 </div>
 
+                {/* Zoom Presets + Inner Page Viewport Width */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div className="flex flex-wrap items-center gap-1">
                     {[0.5, 0.65, 0.75, 0.9, 1, 1.25].map((preset) => (
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => persistPaneView(preset, viewWidthMode)}
+                        onClick={() => persistPaneView(preset, viewWidthMode, viewHeight)}
                         className={`px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer ${
                           Math.abs(viewZoom - preset) < 0.03
                             ? "bg-[#C6F432] text-[#111315]"
@@ -1235,7 +1322,8 @@ const PlatformPaneCard: React.FC<{
                         onClick={() =>
                           persistPaneView(
                             w.id === "desktop" && viewZoom === 1 ? 0.5 : viewZoom,
-                            w.id
+                            w.id,
+                            viewHeight
                           )
                         }
                         className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold cursor-pointer ${
@@ -1247,6 +1335,68 @@ const PlatformPaneCard: React.FC<{
                         {w.label}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                {/* Static Window Height + Constant Card Width */}
+                <div className="pt-2 border-t border-white/12 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold text-white/75">
+                      Static Height: <strong className="text-[#C6F432] font-mono tabular-nums">{viewHeight}px</strong>
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {[260, 330, 420, 520].map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => persistPaneView(viewZoom, viewWidthMode, h)}
+                          className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold cursor-pointer ${
+                            viewHeight === h
+                              ? "bg-[#C6F432] text-[#111315]"
+                              : "bg-white/10 text-white/75 hover:bg-white/20"
+                          }`}
+                        >
+                          {h}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={200}
+                    max={680}
+                    step={10}
+                    value={viewHeight}
+                    onChange={(e) => persistPaneView(viewZoom, viewWidthMode, Number(e.target.value))}
+                    className="w-full accent-[#C6F432] cursor-pointer"
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[10px] font-semibold text-white/75">
+                      Constant Width (All):
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {[
+                        { val: 0, label: "Fluid" },
+                        { val: 360, label: "360" },
+                        { val: 440, label: "440" },
+                        { val: 520, label: "520" },
+                        { val: 640, label: "640" },
+                      ].map((cw) => (
+                        <button
+                          key={cw.val}
+                          type="button"
+                          onClick={() => applyViewToAllTabs(cw.val)}
+                          className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold cursor-pointer ${
+                            cardWidthPref === cw.val
+                              ? "bg-white text-[#111315]"
+                              : "bg-white/10 text-white/75 hover:bg-white/20"
+                          }`}
+                        >
+                          {cw.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>

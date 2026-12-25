@@ -52,6 +52,7 @@ import { QuickCaptureDrawer } from "./components/workspace/QuickCaptureDrawer";
 import { ZenFocusOverlay } from "./components/workspace/ZenFocusOverlay";
 import { ArizVedAgentWidget } from "./components/agent/ArizVedAgentWidget";
 import { ArizVedFooter } from "./components/layout/ArizVedFooter";
+import { LiveBackgroundCanvas } from "./components/layout/LiveBackgroundCanvas";
 import { syncProfileToChromeExtension } from "./utils/chromeExtSync";
 import { applyDynamicCanonicalUrl } from "./utils/seo";
 import {
@@ -226,6 +227,7 @@ const NexusShellContent: React.FC = () => {
       ? WALLPAPER_PRESETS.find((p) => p.id === wallpaper.presetId) || WALLPAPER_PRESETS[0]
       : null;
   const hasWallpaper =
+    wallpaper.mode === "live" ||
     (wallpaper.mode === "preset" && Boolean(activePreset)) ||
     (wallpaper.mode === "image" && Boolean(wallpaper.imageUrl));
 
@@ -235,38 +237,49 @@ const NexusShellContent: React.FC = () => {
         hasWallpaper ? "bg-[#0B0D0F]" : "bg-[#ECEEEF] dark:bg-[#0E1012]"
       }`}
     >
-      {/* Fixed Workspace Background Wallpaper Layer */}
+      {/* Fixed Workspace Background Wallpaper & Live Motion Layer */}
       {hasWallpaper && (
         <div
           aria-hidden="true"
           className="fixed inset-0 z-0 pointer-events-none overflow-hidden no-print"
         >
-          <div
-            style={{
-              backgroundColor:
-                wallpaper.mode === "preset" ? activePreset?.bgColor || "#090C10" : "#090C10",
-              backgroundImage:
-                wallpaper.mode === "image"
-                  ? `url("${wallpaper.imageUrl}")`
-                  : activePreset?.cssBackground,
-              backgroundSize:
-                wallpaper.mode === "preset" && wallpaper.presetId === "cyber-grid"
-                  ? "36px 36px, 36px 36px, 100% 100%"
-                  : wallpaper.fit === "repeat"
-                  ? "auto"
-                  : wallpaper.fit,
-              backgroundPosition: "center",
-              backgroundRepeat:
-                wallpaper.mode === "preset" && wallpaper.presetId === "cyber-grid"
-                  ? "repeat, repeat, no-repeat"
-                  : wallpaper.fit === "repeat"
-                  ? "repeat"
-                  : "no-repeat",
-              filter: wallpaper.blurPx > 0 ? `blur(${wallpaper.blurPx}px)` : undefined,
-              transform: wallpaper.blurPx > 0 ? "scale(1.06)" : undefined,
-            }}
-            className="absolute inset-0"
-          />
+          {wallpaper.mode === "live" ? (
+            <div
+              style={{
+                filter: wallpaper.blurPx > 0 ? `blur(${wallpaper.blurPx}px)` : undefined,
+              }}
+              className="absolute inset-0"
+            >
+              <LiveBackgroundCanvas effectId={wallpaper.liveBgId} />
+            </div>
+          ) : (
+            <div
+              style={{
+                backgroundColor:
+                  wallpaper.mode === "preset" ? activePreset?.bgColor || "#090C10" : "#090C10",
+                backgroundImage:
+                  wallpaper.mode === "image"
+                    ? `url("${wallpaper.imageUrl}")`
+                    : activePreset?.cssBackground,
+                backgroundSize:
+                  wallpaper.mode === "preset" && wallpaper.presetId === "cyber-grid"
+                    ? "36px 36px, 36px 36px, 100% 100%"
+                    : wallpaper.fit === "repeat"
+                    ? "auto"
+                    : wallpaper.fit,
+                backgroundPosition: "center",
+                backgroundRepeat:
+                  wallpaper.mode === "preset" && wallpaper.presetId === "cyber-grid"
+                    ? "repeat, repeat, no-repeat"
+                    : wallpaper.fit === "repeat"
+                    ? "repeat"
+                    : "no-repeat",
+                filter: wallpaper.blurPx > 0 ? `blur(${wallpaper.blurPx}px)` : undefined,
+                transform: wallpaper.blurPx > 0 ? "scale(1.06)" : undefined,
+              }}
+              className="absolute inset-0"
+            />
+          )}
           <div
             style={{ backgroundColor: `rgba(8, 10, 12, ${wallpaper.dimOpacity})` }}
             className="absolute inset-0"

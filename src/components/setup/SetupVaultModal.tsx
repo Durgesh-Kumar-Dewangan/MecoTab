@@ -53,6 +53,7 @@ import {
   compressImageFileToDataUrl,
   DEFAULT_WALLPAPER_PREFS,
   getWallpaperPrefs,
+  LIVE_BACKGROUNDS,
   saveWallpaperPrefs,
   WALLPAPER_PRESETS,
   WallpaperFitMode,
@@ -479,6 +480,8 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                   ? "Default Solid"
                   : wallpaper.mode === "image"
                   ? "Custom Image"
+                  : wallpaper.mode === "live"
+                  ? `Live • ${LIVE_BACKGROUNDS.find((b) => b.id === wallpaper.liveBgId)?.label || "Motion"}`
                   : WALLPAPER_PRESETS.find((p) => p.id === wallpaper.presetId)?.label || "Preset"}
               </span>
             </div>
@@ -537,6 +540,58 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                   </button>
                 );
               })}
+            </div>
+
+            {/* 12 Live Cursor-Interactive Motion Backgrounds */}
+            <div className="space-y-2 pt-2 border-t border-[#ECEEF1] dark:border-[#20262F]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-bold text-[#111315] dark:text-[#F3F5F7] inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#5D7E00] dark:text-[#C6F432]" />
+                  <span>Live Interactive Motion Backgrounds (12)</span>
+                </span>
+                <span className="text-[10px] text-[#757B82] dark:text-[#8A929D]">
+                  Reacts to cursor &amp; clicks
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                {LIVE_BACKGROUNDS.map((bg) => {
+                  const selected = wallpaper.mode === "live" && wallpaper.liveBgId === bg.id;
+                  return (
+                    <button
+                      key={bg.id}
+                      type="button"
+                      onClick={() => {
+                        setWallpaperError("");
+                        updateWallpaper({ mode: "live", liveBgId: bg.id });
+                      }}
+                      style={{
+                        backgroundColor: bg.bgColor,
+                        backgroundImage: bg.previewCss,
+                        backgroundSize:
+                          bg.id === "neon-grid"
+                            ? "10px 10px, 10px 10px, 100% 100%"
+                            : bg.id === "magnetic-dots"
+                            ? "100% 100%, 9px 9px"
+                            : "cover",
+                      }}
+                      className={`relative h-14 rounded-xl border overflow-hidden cursor-pointer transition-all ${
+                        selected
+                          ? "border-[#C6F432] ring-2 ring-[#C6F432]/70"
+                          : "border-[#DFE2E7] dark:border-[#2A303A] hover:border-[#C6F432]/65"
+                      }`}
+                    >
+                      {selected && (
+                        <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#C6F432] text-[#111315] flex items-center justify-center shadow-sm">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      )}
+                      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white text-[10px] font-semibold px-1.5 pt-2.5 pb-1 truncate text-left">
+                        {bg.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
           {/* Upload or Image URL */}
