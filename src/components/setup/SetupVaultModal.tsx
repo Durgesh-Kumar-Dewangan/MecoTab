@@ -24,6 +24,7 @@ import {
   Moon,
   QrCode,
   Radio,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
@@ -66,6 +67,7 @@ import {
 import { PWAInstallButton } from "./PWAStatusWidgets";
 import { QrQuickTransferModal } from "./QrQuickTransferModal";
 import { KeyboardShortcutsTab } from "./KeyboardShortcutsTab";
+import { AiModelLogo, AiProviderLogo } from "./AiProviderLogos";
 import { useNexus } from "../../context/NexusContext";
 import {
   GeminiCard,
@@ -240,8 +242,36 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
     settings.aiCustomBaseUrl || "http://localhost:11434/v1"
   );
   const [testingAi, setTestingAi] = useState(false);
+  const [refreshingSecrets, setRefreshingSecrets] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [secretStatus, setSecretStatus] = useState<ProviderSecretStatus | null>(null);
+
+  const refreshSecretStatus = async (notify = false) => {
+    if (isChromeExtensionRuntime() && !hasCustomBackend()) {
+      setSecretStatus({
+        gemini: false,
+        groq: false,
+        openai: false,
+        customKey: false,
+        customBaseUrl: "",
+      });
+      if (notify) notifyStatus("Connect a companion backend URL to use server AI secrets.");
+      return;
+    }
+    setRefreshingSecrets(true);
+    try {
+      const r = await fetch(resolveApiUrl("/api/ai/providers"));
+      if (r.ok) {
+        const data = (await r.json()) as ProviderSecretStatus;
+        setSecretStatus(data);
+        if (notify) notifyStatus("Refreshed AI secret status from server.");
+      }
+    } catch {
+      if (notify) notifyStatus("Could not reach server secret status endpoint.");
+    } finally {
+      setRefreshingSecrets(false);
+    }
+  };
 
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -697,8 +727,9 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                 <code className="font-mono">{activeProviderMeta.envVar}</code>.
               </p>
             </div>
-            <span className="text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#C6F432]/25 text-[#455F00] dark:bg-[#C6F432]/15 dark:text-[#C6F432]">
-              {formatActiveAiLabel(settings)}
+            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#C6F432]/25 text-[#455F00] dark:bg-[#C6F432]/15 dark:text-[#C6F432]">
+              <AiProviderLogo engine={settings.aiEngine} size={13} />
+              <span>{formatActiveAiLabel(settings)}</span>
             </span>
           </div>
 
@@ -726,7 +757,7 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
             ))}
           </div>
 
-          {/* Balanced 5-up Provider Grid */}
+          {/* Balanced 5-up Provider Grid with Original Logos */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             {PROVIDER_TABS.map((prov) => {
               const selected = settings.aiEngine === prov.engine;
@@ -736,65 +767,89 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                   key={prov.engine}
                   type="button"
                   onClick={() => handleSelectProvider(prov.engine)}
-                  className={`rounded-xl p-2.5 text-left border transition-all cursor-pointer ${
+                  className={`rounded-xl p-2.5 text-left border transition-all cursor-pointer flex flex-col gap-1.5 ${
                     selected
                       ? "bg-[#111315] text-white dark:bg-[#C6F432] dark:text-[#111315] border-transparent shadow-sm"
                       : "bg-[#F7F8FA] dark:bg-[#1A1F26] border-[#E3E6EA] dark:border-[#262C36] hover:border-[#C6F432]/60"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11.5px] font-bold truncate">{prov.label}</span>
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                        selected
+                          ? "bg-white/15 dark:bg-[#111315]/12 text-white dark:text-[#111315]"
+                          : "bg-white dark:bg-[#12161B] border border-[#E3E6EA] dark:border-[#262C36] text-[#111315] dark:text-[#F3F5F7]"
+                      }`}
+                    >
+                      <AiProviderLogo engine={prov.engine} size={17} />
+                    </span>
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
                         ready ? "bg-[#10B981]" : "bg-[#F59E0B]"
                       }`}
-                      title={ready ? "Ready" : `Set ${prov.envVar} in Secrets`}
+                      title={ready ? "Ready" : `Set ${prov.envVar} in Settings > Secrets`}
                     />
                   </div>
-                  <p
-                    className={`text-[10px] mt-0.5 truncate ${
-                      selected ? "opacity-80" : "text-[#757B82] dark:text-[#8A929D]"
-                    }`}
-                  >
-                    {prov.engine === AiSynthesisEngine.LOCAL_DETERMINISTIC
-                      ? "Offline"
-                      : prov.engine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER
-                        ? secretStatus?.customKey
-                          ? "Key ready"
-                          : "Ollama / URL"
-                        : ready
-                          ? "Ready"
-                          : "Needs key"}
-                  </p>
+                  <div className="min-w-0">
+                    <p className="text-[11.5px] font-bold truncate leading-tight">{prov.label}</p>
+                    <p
+                      className={`text-[10px] mt-0.5 truncate ${
+                        selected ? "opacity-80" : "text-[#757B82] dark:text-[#8A929D]"
+                      }`}
+                    >
+                      {prov.engine === AiSynthesisEngine.LOCAL_DETERMINISTIC
+                        ? "Offline"
+                        : prov.engine === AiSynthesisEngine.CUSTOM_COMPAT_SERVER
+                          ? secretStatus?.customKey
+                            ? "Key ready"
+                            : "Ollama / URL"
+                          : ready
+                            ? "Key ready"
+                            : "Needs secret"}
+                    </p>
+                  </div>
                 </button>
               );
             })}
           </div>
 
-          {/* Model Presets for chosen provider */}
+          {/* Model Presets with Original Model Logos */}
           {matchingPresets.length > 0 && (
             <div className="space-y-1.5">
               <span className="text-[11px] font-medium text-[#757B82] dark:text-[#98A0AA]">
                 Recommended {activeProviderMeta.label} Models:
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {matchingPresets.map((preset) => (
-                  <GeminiFilterPill
-                    key={preset.id}
-                    label={`${preset.label} • ${preset.tier === "PAID" ? "Paid" : "Unpaid"}`}
-                    selected={settings.aiModel === preset.modelId}
-                    onClick={() => {
-                      setModelInput(preset.modelId);
-                      setTestResult(null);
-                      setAiConfiguration({
-                        engine: preset.provider,
-                        model: preset.modelId,
-                        tierPreference: preset.tier,
-                        customBaseUrl: baseUrlInput,
-                      });
-                    }}
-                  />
-                ))}
+                {matchingPresets.map((preset) => {
+                  const active = settings.aiModel === preset.modelId;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setModelInput(preset.modelId);
+                        setTestResult(null);
+                        setAiConfiguration({
+                          engine: preset.provider,
+                          model: preset.modelId,
+                          tierPreference: preset.tier,
+                          customBaseUrl: baseUrlInput,
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-full text-[12px] border transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? "bg-[#111315] text-white dark:bg-[#F3F5F7] dark:text-[#111315] border-transparent font-semibold"
+                          : "bg-white dark:bg-[#16191D] text-[#5E656D] dark:text-[#A4ACB6] border-[#E0E3E6] dark:border-[#2B313A] hover:border-[#C6F432]/70 font-medium"
+                      }`}
+                    >
+                      <AiModelLogo modelId={preset.modelId} provider={preset.provider} size={14} />
+                      <span>{preset.label}</span>
+                      <span className={`text-[10px] ${active ? "opacity-75" : "text-[#8A929D]"}`}>
+                        • {preset.tier === "PAID" ? "Paid" : "Free"}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -829,17 +884,53 @@ export const SetupVaultModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
                   />
                 </label>
               ) : (
-                <div className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white/60 dark:bg-[#16191D]/60 px-3 py-1.5 flex items-center gap-2">
-                  <Cpu className="w-4 h-4 text-[#757B82] shrink-0" />
-                  <div className="text-[11px] leading-snug">
-                    <p className="font-semibold">
-                      Server Secret: <code className="font-mono">{activeProviderMeta.envVar}</code>
-                    </p>
-                    <p className="text-[#757B82] dark:text-[#98A0AA]">
-                      {isProviderReady(settings.aiEngine)
-                        ? "Configured on server runtime."
-                        : "Add this variable in Settings > Secrets or .env."}
-                    </p>
+                <div className="rounded-xl border border-[#E0E3E6] dark:border-[#2B313A] bg-white/60 dark:bg-[#16191D]/60 px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Cpu className="w-4 h-4 text-[#757B82] shrink-0" />
+                    <div className="text-[11px] leading-snug min-w-0">
+                      <p className="font-semibold flex items-center gap-1.5 flex-wrap">
+                        <span>Secret:</span>
+                        <code className="font-mono text-[#111315] dark:text-[#E6E9ED]">
+                          {activeProviderMeta.envVar}
+                        </code>
+                        <span
+                          className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full ${
+                            isProviderReady(settings.aiEngine)
+                              ? "bg-[#10B981]/15 text-[#047857] dark:text-[#34D399]"
+                              : "bg-[#F59E0B]/15 text-[#B45309] dark:text-[#FBBF24]"
+                          }`}
+                        >
+                          {isProviderReady(settings.aiEngine) ? "Configured" : "Not set"}
+                        </span>
+                      </p>
+                      <p className="text-[#757B82] dark:text-[#98A0AA] truncate">
+                        {isProviderReady(settings.aiEngine)
+                          ? "Active on server proxy (/api/ai/*)."
+                          : "Add in Settings > Secrets or .env, then refresh."}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      title={`Copy ${activeProviderMeta.envVar}`}
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(activeProviderMeta.envVar);
+                        notifyStatus(`Copied ${activeProviderMeta.envVar}`);
+                      }}
+                      className="w-7 h-7 rounded-lg bg-[#F0F2F5] dark:bg-[#232933] hover:bg-[#E2E5E9] dark:hover:bg-[#2D3440] flex items-center justify-center cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Refresh secret status from server"
+                      disabled={refreshingSecrets}
+                      onClick={() => void refreshSecretStatus(true)}
+                      className="w-7 h-7 rounded-lg bg-[#F0F2F5] dark:bg-[#232933] hover:bg-[#E2E5E9] dark:hover:bg-[#2D3440] flex items-center justify-center cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${refreshingSecrets ? "animate-spin" : ""}`} />
+                    </button>
                   </div>
                 </div>
               )}

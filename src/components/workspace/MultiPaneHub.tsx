@@ -8,6 +8,7 @@ import {
   Folder,
   GitBranch,
   Globe,
+  Grip,
   LayoutGrid,
   Maximize2,
   Minimize2,
@@ -879,7 +880,7 @@ const PlatformPaneCard: React.FC<{
   onOpenFullAutofill,
   onNotify,
 }) => {
-  const { buildAutofillMessagePayload } = useNexus();
+  const { platforms, buildAutofillMessagePayload } = useNexus();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [captureTitle, setCaptureTitle] = useState("");
   const [showCaptureInput, setShowCaptureInput] = useState(false);
@@ -889,7 +890,7 @@ const PlatformPaneCard: React.FC<{
     try {
       const raw = localStorage.getItem("mecotab_pane_view_prefs");
       const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
-      const saved = map[platform.id]?.zoom;
+      const saved = map[platform.id]?.zoom ?? map.__default__?.zoom;
       return typeof saved === "number" && saved >= 0.4 && saved <= 1.5 ? saved : 1;
     } catch {
       return 1;
@@ -899,7 +900,7 @@ const PlatformPaneCard: React.FC<{
     try {
       const raw = localStorage.getItem("mecotab_pane_view_prefs");
       const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
-      const saved = map[platform.id]?.widthMode;
+      const saved = map[platform.id]?.widthMode ?? map.__default__?.widthMode;
       if (saved === "desktop" || saved === "tablet" || saved === "mobile") return saved;
     } catch {
       // default auto
@@ -911,6 +912,26 @@ const PlatformPaneCard: React.FC<{
     handle?: string;
     url?: string;
   } | null>(null);
+
+  useEffect(() => {
+    const onApplyAll = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ zoom?: number; widthMode?: "auto" | "desktop" | "tablet" | "mobile" }>).detail;
+      if (!detail) return;
+      if (typeof detail.zoom === "number" && detail.zoom >= 0.4 && detail.zoom <= 1.5) {
+        setViewZoom(detail.zoom);
+      }
+      if (
+        detail.widthMode === "auto" ||
+        detail.widthMode === "desktop" ||
+        detail.widthMode === "tablet" ||
+        detail.widthMode === "mobile"
+      ) {
+        setViewWidthMode(detail.widthMode);
+      }
+    };
+    window.addEventListener("mecotab_pane_view_apply_all", onApplyAll);
+    return () => window.removeEventListener("mecotab_pane_view_apply_all", onApplyAll);
+  }, []);
 
   const persistPaneView = (nextZoom: number, nextWidth: "auto" | "desktop" | "tablet" | "mobile") => {
     const clamped = Math.max(0.4, Math.min(1.5, Number(nextZoom.toFixed(2))));
@@ -924,6 +945,35 @@ const PlatformPaneCard: React.FC<{
     } catch {
       // ignore storage quota
     }
+  };
+
+  const applyViewToAllTabs = () => {
+    const clamped = Math.max(0.4, Math.min(1.5, Number(viewZoom.toFixed(2))));
+    try {
+      const raw = localStorage.getItem("mecotab_pane_view_prefs");
+      const map = raw ? (JSON.parse(raw) as Record<string, { zoom?: number; widthMode?: string }>) : {};
+      map.__default__ = { zoom: clamped, widthMode: viewWidthMode };
+      for (const p of platforms) {
+        map[p.id] = { zoom: clamped, widthMode: viewWidthMode };
+      }
+      localStorage.setItem("mecotab_pane_view_prefs", JSON.stringify(map));
+    } catch {
+      // ignore storage quota
+    }
+    window.dispatchEvent(
+      new CustomEvent("mecotab_pane_view_apply_all", {
+        detail: { zoom: clamped, widthMode: viewWidthMode },
+      })
+    );
+    const widthLabel =
+      viewWidthMode === "desktop"
+        ? "1280px"
+        : viewWidthMode === "tablet"
+        ? "768px"
+        : viewWidthMode === "mobile"
+        ? "390px"
+        : "Auto";
+    onNotify(`Applied ${Math.round(clamped * 100)}% (${widthLabel}) zoom to all mini-tabs`);
   };
 
   const livePreviewActive = platform.livePreviewEnabled ?? true;
@@ -1096,6 +1146,16 @@ const PlatformPaneCard: React.FC<{
                     </span>
                   </span>
                   <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={applyViewToAllTabs}
+                      title="Apply this zoom & viewport width to all mini-tabs"
+                      aria-label="Apply zoom to all mini-tabs"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C6F432]/20 hover:bg-[#C6F432] text-[#C6F432] hover:text-[#111315] border border-[#C6F432]/35 text-[10px] font-semibold cursor-pointer transition-colors"
+                    >
+                      <Grip className="w-3 h-3" />
+                      <span>All</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => persistPaneView(1, "auto")}

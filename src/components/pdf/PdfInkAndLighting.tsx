@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ArrowUpRight,
   Bookmark,
+  Circle,
   Download,
   Eraser,
   FileDown,
@@ -8,6 +10,7 @@ import {
   Hand,
   Link2,
   Lock,
+  Minus,
   Move,
   Pen,
   Pencil,
@@ -15,7 +18,7 @@ import {
   Redo2,
   RotateCcw,
   Scan,
-  Shapes,
+  Square,
   Sun,
   Trash2,
   Undo2,
@@ -274,9 +277,22 @@ export const LightingHudModal: React.FC<{
   onUpdate: (transform: (cur: LightingConfig) => LightingConfig) => void;
   onClose: () => void;
 }> = ({ lighting, onUpdate, onClose }) => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-[24px] bg-white dark:bg-[#16191D] border border-[#E0E3E6] dark:border-[#2B313A] p-5 shadow-2xl space-y-4">
+    <div
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#14171C] border border-[#E3E6EA] dark:border-[#242A32] p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sun className="w-4 h-4 text-[#111315] dark:text-[#C6F432]" />
@@ -552,12 +568,12 @@ export const InkToolsAndStripsToolbar: React.FC<{
   const toolIcons: Record<InkTool, React.ReactNode> = {
     [InkTool.PENCIL]: <Pencil className="w-3.5 h-3.5" />,
     [InkTool.BALLPOINT]: <Pen className="w-3.5 h-3.5" />,
-    [InkTool.SHAPE_LINE]: <Shapes className="w-3.5 h-3.5" />,
-    [InkTool.SHAPE_ARROW]: <Shapes className="w-3.5 h-3.5" />,
-    [InkTool.SHAPE_RECT]: <Shapes className="w-3.5 h-3.5" />,
-    [InkTool.SHAPE_CIRCLE]: <Shapes className="w-3.5 h-3.5" />,
+    [InkTool.SHAPE_LINE]: <Minus className="w-3.5 h-3.5" />,
+    [InkTool.SHAPE_ARROW]: <ArrowUpRight className="w-3.5 h-3.5" />,
+    [InkTool.SHAPE_RECT]: <Square className="w-3.5 h-3.5" />,
+    [InkTool.SHAPE_CIRCLE]: <Circle className="w-3.5 h-3.5" />,
     [InkTool.STROKE_ERASER]: <Eraser className="w-3.5 h-3.5" />,
-    [InkTool.PIXEL_ERASER]: <Eraser className="w-3.5 h-3.5" />,
+    [InkTool.PIXEL_ERASER]: <Eraser className="w-3.5 h-3.5 opacity-75" />,
     [InkTool.SELECT_MOVE]: <Move className="w-3.5 h-3.5" />,
   };
 
