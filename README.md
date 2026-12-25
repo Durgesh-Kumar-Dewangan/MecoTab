@@ -1,4 +1,4 @@
-# NexusDesk (MecoTab)
+# MecoTab
 
 **By ArizVed** — A local-first multi-pane workspace, smart autofill engine, job & developer tracker, analytics dashboard, PDF study studio, and Manifest V3 Chrome extension with Side Panel support.
 
