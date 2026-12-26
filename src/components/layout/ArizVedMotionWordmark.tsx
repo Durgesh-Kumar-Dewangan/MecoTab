@@ -57,14 +57,14 @@ export const ArizVedMotionWordmark: React.FC = () => {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
 
-      // Offscreen mask canvas to sample exact "ArizVed" letterforms into halftone dots
+      // Offscreen mask canvas to sample exact "MecoTab" letterforms into halftone dots
       const maskCanvas = document.createElement("canvas");
       maskCanvas.width = width;
       maskCanvas.height = height;
       const mctx = maskCanvas.getContext("2d");
       if (!mctx) return;
 
-      const fontSize = Math.round(Math.min(height * 0.94, width * 0.195));
+      const fontSize = Math.round(Math.min(height * 0.90, width * 0.175));
       mctx.clearRect(0, 0, width, height);
       mctx.fillStyle = "#FFFFFF";
       mctx.textAlign = "center";
@@ -72,7 +72,7 @@ export const ArizVedMotionWordmark: React.FC = () => {
       mctx.font = `800 ${fontSize}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
 
       // Gentle tracking via manual glyph spacing for clean halftone separation
-      const word = "ArizVed";
+      const word = "MecoTab";
       const tracking = fontSize * 0.035;
       const charWidths = Array.from(word).map((ch) => mctx.measureText(ch).width);
       const totalWidth =
@@ -309,7 +309,7 @@ export const ArizVedMotionWordmark: React.FC = () => {
     <div
       ref={containerRef}
       className="relative w-full mt-10 sm:mt-14 mb-6 sm:mb-8 select-none overflow-hidden cursor-pointer"
-      aria-label="ArizVed animated halftone wordmark"
+      aria-label="MecoTab animated halftone wordmark"
     >
       {/* Subtle ambient lime glow under the wordmark */}
       <div
@@ -320,9 +320,9 @@ export const ArizVedMotionWordmark: React.FC = () => {
         ref={canvasRef}
         className="relative w-full h-auto block"
         role="img"
-        aria-label="ArizVed interactive motion graphic wordmark"
+        aria-label="MecoTab interactive motion graphic wordmark"
       />
-      <span className="sr-only">ArizVed</span>
+      <span className="sr-only">MecoTab</span>
     </div>
   );
 };

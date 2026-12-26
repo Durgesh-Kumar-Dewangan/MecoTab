@@ -340,7 +340,7 @@ export const PlanningFocusSuitePanel: React.FC<Props> = ({ state, setState }) =>
                 leadingIcon={<Download className="w-3.5 h-3.5" />}
                 onClick={() => {
                   const md = [
-                    `# ZaQDesk Weekly Review (${todayKey})`,
+                    `# MecoTab Weekly Review (${todayKey})`,
                     "",
                     `- **Tasks Completed (total):** ${weeklyStats.tasksDone}`,
                     `- **Applications Sent (7d):** ${weeklyStats.appsSent}`,

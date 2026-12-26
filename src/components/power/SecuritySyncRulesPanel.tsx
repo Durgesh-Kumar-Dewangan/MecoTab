@@ -598,7 +598,7 @@ export const SecuritySyncRulesPanel: React.FC<Props> = ({ state, setState }) => 
                       }))
                     : [
                         {
-                          title: "ZaQDesk Workspace",
+                          title: "MecoTab Workspace",
                           url: "https://wellfound.com/jobs",
                           sourcePlatform: "Wellfound",
                           cookieContextId: "wellfound",

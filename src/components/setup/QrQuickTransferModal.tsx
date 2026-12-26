@@ -68,7 +68,7 @@ export const QrQuickTransferModal: React.FC<{
     if (mode === "LINKEDIN") {
       return profile.linkedinUrl || "https://linkedin.com";
     }
-    return customText.trim() || "ZaQDesk QR Transfer";
+    return customText.trim() || "MecoTab QR Transfer";
   })();
 
   useEffect(() => {

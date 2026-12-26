@@ -6,9 +6,10 @@ function mecotabTitlePlugin(): Plugin {
   return {
     name: "mecotab-html-brand",
     transformIndexHtml(html) {
-      return html
-        .replace(/<title>.*?<\/title>/i, "<title>MecoTab — Full Local-First Workspace & Browser Studio</title>")
-        .replace(/content="ZaQDesk"/g, 'content="MecoTab"');
+      return html.replace(
+        /<title>.*?<\/title>/i,
+        "<title>MecoTab — Full Local-First Workspace & Browser Studio</title>"
+      );
     },
   };
 }

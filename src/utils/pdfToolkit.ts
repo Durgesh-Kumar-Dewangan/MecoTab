@@ -73,7 +73,7 @@ export async function compressPdfStructure(file: File): Promise<{ bytes: Uint8Ar
   srcDoc.setAuthor("");
   srcDoc.setSubject("");
   srcDoc.setKeywords([]);
-  srcDoc.setProducer("ZaQDesk Local PDF Toolkit");
+  srcDoc.setProducer("MecoTab Local PDF Toolkit");
   srcDoc.setCreator("");
   const compressed = await srcDoc.save({ useObjectStreams: true, addDefaultPage: false });
   return {

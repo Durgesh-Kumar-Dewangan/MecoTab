@@ -544,7 +544,7 @@ function loadInitialState(): PersistedBundle {
       },
       {
         id: "rec_2",
-        title: "Export weekly ZaQDesk backup (.zip)",
+        title: "Export weekly MecoTab backup (.zip)",
         cadence: "WEEKLY_FRI",
         category: "ADMIN",
         priority: "NORMAL",
@@ -5533,7 +5533,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const importEncryptedBackupText = useCallback(
     async (encryptedText: string, passphrase: string): Promise<boolean> => {
       if (!isEncryptedNexusPayload(encryptedText)) {
-        notifyStatus("File is not an encrypted ZaQDesk (.nxenc.json) archive.");
+        notifyStatus("File is not an encrypted MecoTab (.nxenc.json) archive.");
         return false;
       }
       try {
@@ -5580,7 +5580,7 @@ export const NexusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
     const dueCards = store.flashcards.filter((c) => c.nextReviewAt <= Date.now()).length;
     const perm = await requestAndTriggerBrowserNotification(
-      "ZaQDesk Study & Interview Alert",
+      "MecoTab Study & Interview Alert",
       `${upcomingCount} upcoming interview round(s) • ${dueCards} spaced-repetition flashcards due now.`
     );
     if (perm === "granted") {

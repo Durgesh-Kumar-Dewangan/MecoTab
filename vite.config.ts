@@ -20,8 +20,8 @@ export default defineConfig({
       ],
       manifest: {
         id: "/",
-        name: "ZaQDesk Workspace & Study Studio",
-        short_name: "ZaQDesk",
+        name: "MecoTab Workspace & Study Studio",
+        short_name: "MecoTab",
         description:
           "Local-first multi-pane career browser, job scout, developer tracker, PDF scratchpad, and resume studio.",
         theme_color: "#0E1012",

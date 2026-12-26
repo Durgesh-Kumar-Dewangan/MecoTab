@@ -23,28 +23,18 @@ export const ArizVedFooter: React.FC<ArizVedFooterProps> = ({
           {/* Left: Brand identity + blurb + contact */}
           <div className="md:col-span-5 space-y-4">
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#C6F432]/60 bg-[#0D1012]">
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M4 19L12 4L20 19H16.2L12 10.6L7.8 19H4Z"
-                    fill="#FFFFFF"
-                  />
-                  <rect x="10.2" y="15.2" width="3.6" height="3.6" rx="0.6" fill="#C6F432" />
-                </svg>
-              </span>
-              <span className="text-[19px] font-bold tracking-[0.22em] text-white uppercase">
-                ARIZVED
+              <img
+                src="./mecotab-logo.png"
+                alt="MecoTab logo"
+                className="w-8 h-8 rounded-lg object-cover border border-[#C6F432]/40 bg-[#0D1012]"
+              />
+              <span className="text-[19px] font-bold tracking-[0.18em] text-white uppercase">
+                MECOTAB
               </span>
             </div>
 
             <p className="text-[13px] leading-relaxed text-[#98A0AA] max-w-xs">
-              MecoTab. Local-first workspace, job scout, smart autofill &amp; browser hub engineered by ArizVed.
+              Local-first workspace, job scout, smart autofill &amp; browser hub.
             </p>
           </div>
 
@@ -148,13 +138,13 @@ export const ArizVedFooter: React.FC<ArizVedFooterProps> = ({
           </div>
         </div>
 
-        {/* Animated Halftone Dotted Wordmark: ArizVed */}
+        {/* Animated Halftone Dotted Wordmark: MecoTab */}
         <ArizVedMotionWordmark />
 
         {/* Bottom Hairline Copyright Bar */}
         <div className="pt-5 border-t border-[#1A1E24] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11.5px] text-[#7D8590]">
-          <p>© 2026 ArizVed. All rights reserved.</p>
-          <p>Developed by ArizVed — Local-first browser &amp; productivity studio.</p>
+          <p>© 2026 MecoTab. All rights reserved.</p>
+          <p>MecoTab — Local-first browser &amp; productivity studio.</p>
         </div>
       </div>
     </footer>
